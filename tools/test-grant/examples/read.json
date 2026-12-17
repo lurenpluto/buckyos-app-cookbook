@@ -1,0 +1,25 @@
+{
+  "zone": "alice.example.test",
+  "owner": "alice",
+  "appDid": "did:bns:notes.alice",
+  "marker": "X-Notes",
+  "task": {
+    "check": {
+      "path": "/api/config",
+      "field": "version",
+      "equals": "1.0.0"
+    },
+    "steps": [
+      {
+        "path": "/api/health",
+        "field": "ready",
+        "equals": true
+      },
+      {
+        "path": "/api/fixtures/current",
+        "field": "revision",
+        "equals": 3
+      }
+    ]
+  }
+}

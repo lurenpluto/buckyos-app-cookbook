@@ -1,0 +1,12 @@
+{
+  "zone": "alice.example.test",
+  "owner": "alice",
+  "appDid": "did:bns:gomoku.alice",
+  "marker": "X-Gomoku",
+  "task": {
+    "version": "0.11.0",
+    "group": "0123abcd",
+    "turns": 2,
+    "autoTactics": false
+  }
+}

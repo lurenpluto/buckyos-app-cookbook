@@ -57,6 +57,8 @@ JSON
 
 ## 限时自动化怎么用
 
+其他应用可直接使用 Cookbook 的[限时授权工具](../../tools/test-grant/README.md)。[五子棋适配](../../tools/test-grant/examples/gomoku.mjs)复用原项目的 `runPair`，控制时要带本次授权编号。下文的 `play-grant.mjs` 属于原项目，两套入口各自管理会话。
+
 **离线复现**可用 `node --test tests/play-grant.test.mjs tests/play-ood.test.mjs tests/routing-ood.test.mjs`，无需交互登录。若只想看执行过程，读 [`serveGrant`](https://github.com/lurenpluto/gomoku/blob/7d24ef6009aa9b21a7911fff4335ad27f29ff2da/scripts/play-grant.mjs)、[`withGameSession`](https://github.com/lurenpluto/gomoku/blob/7d24ef6009aa9b21a7911fff4335ad27f29ff2da/scripts/routing-ood.mjs)和 [`runPair`](https://github.com/lurenpluto/gomoku/blob/7d24ef6009aa9b21a7911fff4335ad27f29ff2da/scripts/play-ood.mjs)。
 
 **验证会话前**，先核对目标 OOD。登录只在终端隐藏输入。终端 A 执行 `node scripts/play-grant.mjs open --minutes 10` 并保持运行。没有 `--batches` 时禁止开局。终端 B 使用同一 Linux 用户，分别执行以下命令。

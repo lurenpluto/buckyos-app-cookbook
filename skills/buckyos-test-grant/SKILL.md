@@ -1,0 +1,33 @@
+---
+name: buckyos-test-grant
+description: 为 BuckyOS 应用接入 Cookbook 的 test-grant，运行离线演示、只读 OOD 探针或已授权的分批后台测试，核对应用会话续期、执行预算、策略变化、退出清理和注销。用于限时测试授权和自动化验证。排除部署上架、永久凭据管理与任意远程命令执行。
+---
+
+# BuckyOS 限时测试
+
+先定位 Cookbook 的 `tools/test-grant/cli.mjs`。手册可以独立复制，运行时仍需工具源码和 Node.js 24。确认授权进程与控制进程使用相同 Linux 账号和工作目录。将入口的绝对路径保存为 `TOOL`，用 `node "$TOOL" --help` 核对命令。区分带授权编号的通用入口与五子棋原有的 `scripts/play-grant.mjs`。
+
+## 按用户目的选择入口
+
+- 只核对已有结果时，先看授权终端、私有结束回执和应用记录。`status` 查询运行状态。`check` 会轮换会话并发出业务读取，`run` 会消耗一批。
+- 试工具时，在受信任的临时目录运行 `node "$TOOL" demo --minutes 5 --batches 2`。它只操作内存样本。另一次省略 `--batches`，验证 `run` 被拒且剩余批次为零。
+- 只读 OOD 验证使用 `node "$TOOL" open --config "$CFG" --minutes 10`。参考 `tools/test-grant/examples/read.json`，按目标应用替换账号、Zone、应用 DID 和 GET 断言。确认读取不会触发业务写入或产生费用。若目标是登录跳转、移动端或 WebView，仍需浏览器验证。
+- 开启真实批次前，核对已获授权的应用、资源、固定步骤、策略、批数、绝对时限、消费上限和结束清理。仅在用户已同意相应副作用时指定 `--batches` 并执行。授权只覆盖查看日志时不要启动实测。密码仅在本机授权终端隐藏输入，不在聊天中收集凭据。
+
+## 控制与验收
+
+终端 A 保持开启。等输出 `ready: true`，将该次随机编号设为 `ID`。在同一目录的终端 B 按意图逐条执行。
+
+| 目的 | 命令 | 核查 |
+|---|---|---|
+| 读状态 | `node "$TOOL" status "$ID"` | 截止时间、剩余批数、是否忙碌。关闭后的旧编号应失效 |
+| 检查读取 | `node "$TOOL" check "$ID"` | 轮换后仍是原主体和实例，截止时间与批数不变 |
+| 执行一批 | `node "$TOOL" run "$ID"` | 每次只触发一批，无自动排程。先扣减，失败或丢失回执时先查结果，不自动重试 |
+| 提前停止 | `node "$TOOL" stop "$ID"` | `stopping` 仅表示收到请求。核对终端 A 和 `.local/test-grant/<ID>.json` 的 `reason`、`completed`、`failure`、`loggedOut` |
+
+## 为新应用接入
+
+1. 只有固定 JSON 读取时，先用 `read.json`。用 `task.check` 绑定资源版本，在 `task.steps` 写入一批的固定断言。真实读取需要目标 OOD 的应用路由和分发版 SDK。
+2. 自定义流程参考 `tools/test-grant/examples/gomoku.mjs`，从应用自己的受信任入口调用 `cli(factory)`。在授权时验证参数并固定资源和策略。`prepare` 与 `check` 只使用 `get`。`run` 中每次 `post` 都要声明最坏的模型调用数。只对本批已确认创建的资源调用 `cleanup`，按版本回读结果。接入中断信号，等待所有请求收尾。
+3. 测试错账号、策略变化、并发、超额、过期、中断和清理失败。授权进程能执行受信任的业务代码，不能让控制命令接收脚本、路径、请求正文或令牌。同一系统用户的其他进程也能触发固定命令。
+4. 分开报告本机预留次数、服务端真实请求、Token 和费用。`reservedModelRequests` 是本地预留。用业务日志和平台回执核算实际消耗。核对跨短会话续期时，批间只用 `status`，`check` 会提前轮换。对照 AICC 时按独立请求配对，工具循环可能让多次请求共用一个 `trace_id`。标明哪些步骤使用模拟响应、哪些经过真实 OOD。退出时核对最新刷新令牌的注销和未清理资源。

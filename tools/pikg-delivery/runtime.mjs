@@ -67,12 +67,13 @@ export function runner(dir, signal) {
   }
 }
 
-async function password(owner, signal) {
+export async function password(owner, signal) {
   ensure(process.stdin.isTTY && process.stderr.isTTY, "请在本机交互终端输入密码")
   const output = new Writable({ write(_chunk, _encoding, done) { done() } })
   const prompt = createInterface({ input: process.stdin, output, terminal: true, historySize: 0 })
   const cancelled = new AbortController()
   prompt.on("SIGINT", () => cancelled.abort())
+  prompt.once("close", () => cancelled.abort())
   process.stderr.write("BuckyOS " + owner + " 登录密码（输入不显示） ")
   try {
     const value = await prompt.question("", { signal: AbortSignal.any([signal, cancelled.signal]) })

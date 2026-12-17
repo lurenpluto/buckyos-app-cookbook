@@ -67,3 +67,5 @@ node tools/ai-usage/cli.mjs --json tools/ai-usage/examples/documents.json
 [转换代码](gomoku.mjs)接受五子棋的 v2/v3 单局 AI 记录，包括浏览器导出和后台对战文件。仅处理白棋 AI 落子的 `update` 事件，按版本去重。工具循环优先读 `loop.calls` 和 `loop.tools`。单轮请求看 `callMs`。超时后补到的 `late` 用于更新请求数据，保留原先的兜底决定和等待时间。
 
 对照验证以[五子棋的 compareAI](https://github.com/lurenpluto/gomoku/blob/7d24ef6009aa9b21a7911fff4335ad27f29ff2da/scripts/compare-logs.mjs)为基准，用两份合成棋局核对了决策、采纳、请求、工具、回执数与已知用量。Cookbook 另外标记总量未知，且对错误版本和冲突记录报错。只有实际导出的事件可供统计，未记录的调用仍需核对服务用量。双人通信日志配对、Agent 消息和原始 AICC 日志不属于这个输入格式。
+
+[五子棋三批实测](../test-grant/README.md#五子棋-ood-实测)中，6 个文件包含 12 次决策和 18 次模型请求。18 份用量回执共 15,748 Token。对照 AICC 日志时，同一手的工具循环共享 `trace_id`，若以它去重就会漏算 6 次请求。可用独立的 `task_id` 配对该批次的输入与输出，再与应用记录核对。

@@ -23,7 +23,7 @@ description: 为 BuckyOS 第三方应用接入或排查 AppService 身份、跨 
 | 有界工具循环 | xLLM 只暴露当前任务需要的工具。分别限制模型调用、工具调用、耗时和可写范围 | 工具越界、超时、返回过期结果时停止 |
 | 用户自己的助理 | Jarvis 对话承载追问。需要读取业务状态时提供获授权的 DID Object。选用已有工具或声明式动作，按权威记录认定完成 | 对话成功但动作未到达时必须报告失败阶段 |
 
-AI、Agent 和后台测试见 [AI 接入与限时验证](references/ai-validation.md)。申请安装、升级、上架或分享时读 [交付检查](references/delivery.md)。若工作区有 Cookbook 的 `buckyos-pikg-delivery` 手册，可按它核对 `tools/pikg-delivery/cli.mjs` 的命令与授权。
+AI、Agent 和后台测试见 [AI 接入与限时验证](references/ai-validation.md)。需要限时授权和分批执行时，在 Cookbook 中查 `buckyos-test-grant` 手册和 `tools/test-grant/cli.mjs`，先用 `demo` 验证控制流程。申请安装、升级、上架或分享时读 [交付检查](references/delivery.md)。若工作区有 Cookbook 的 `buckyos-pikg-delivery` 手册，可按它核对 `tools/pikg-delivery/cli.mjs` 的命令与授权。
 
 ## 复核数据和授权边界
 

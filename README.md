@@ -14,6 +14,10 @@ node --test
 
 第一份样例只有一个决策，实际包含两次模型请求和一次工具调用，合计 50 Token。第二份同样上报 50 Token，但三次请求只有两份用量回执，工具会标明总量未知。参见[输入格式、示例和报告口径](tools/ai-usage/README.md)。
 
+## 试用限时测试授权
+
+Linux 下运行 `node tools/test-grant/cli.mjs demo --minutes 5 --batches 2`，用另一个终端按[离线演示](tools/test-grant/README.md#五分钟离线演示)触发两批内存测试。支持按应用固定测试范围、串行执行、到期停止和注销回读。
+
 ## 检查已有应用包
 
 本机装有 BuckyOS CLI 时，可对已有的静态网页或脚本应用做本地检查。下面的命令不登录或部署。
@@ -30,7 +34,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 |---|---|
 | 选择静态网页或脚本应用，设计用户数据与跨区权限 | [邀请好友批注文档](recipes/data-and-invitations.md) |
 | 选择 AICC、xLLM 或 Jarvis，验证模型、工具和会话 | [设计一轮 AI 对照](recipes/ai-testing.md) |
-| 分批执行受限的后台测试 | [五子棋的授权、执行和注销流程](apps/gomoku/tools.md#限时自动化怎么用) |
+| 分批执行受限的后台测试 | [通用限时授权工具](tools/test-grant/README.md) · [五子棋的授权、执行和注销流程](apps/gomoku/tools.md#限时自动化怎么用) |
 | 分析自己的日志 | [离线 AI 用量分析](tools/ai-usage/README.md) · [工具清单与提取计划](tools/README.md) |
 | 交付 PIKG、核对升级、上架或分享 | [PIKG 命令与配置](tools/pikg-delivery/README.md) · [交付检查](skills/buckyos-app-integration/references/delivery.md) |
 
@@ -45,7 +49,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 
 ## 给编程助手
 
-按任务读取 [应用集成 SKILL](skills/buckyos-app-integration/SKILL.md) 或 [PIKG 交付 SKILL](skills/buckyos-pikg-delivery/SKILL.md)。也可把相应的完整技能目录复制到助手的技能目录，保留所有子目录。交付命令需要单独定位 Cookbook 的工具目录。本仓库不会自动安装手册或改变任何 Agent 的默认会话。
+按任务读取 [应用集成 SKILL](skills/buckyos-app-integration/SKILL.md)、[限时测试 SKILL](skills/buckyos-test-grant/SKILL.md) 或 [PIKG 交付 SKILL](skills/buckyos-pikg-delivery/SKILL.md)。也可把相应的完整技能目录复制到助手的技能目录，保留所有子目录。交付与测试命令需要单独定位 Cookbook 的工具目录。本仓库不会自动安装手册或改变任何 Agent 的默认会话。
 
 > 使用 $buckyos-app-integration，在当前应用中定位授权、保存和测试入口。模拟受邀人只能批注一份文档，验证跨文档拒绝和撤销。先不部署、不发消息、不调用模型。
 
