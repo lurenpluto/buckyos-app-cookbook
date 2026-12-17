@@ -1,6 +1,6 @@
 ---
 name: buckyos-test-grant
-description: 为 BuckyOS 应用接入 Cookbook 的 test-grant，运行离线演示、只读 OOD 探针或已授权的分批后台测试，核对应用会话续期、执行预算、策略变化、退出清理和注销。用于限时测试授权和自动化验证。排除部署上架、永久凭据管理与任意远程命令执行。
+description: 为 BuckyOS 应用接入 Cookbook 的 test-grant，运行离线演示、只读 OOD 探针或已授权的分批后台测试，核对应用会话续期、执行预算、策略变化、Binder 文档冲突、临时绑定清理和注销。用于限时测试授权和自动化验证。排除部署上架、永久凭据管理与任意远程命令执行。
 ---
 
 # BuckyOS 限时测试
@@ -25,9 +25,18 @@ description: 为 BuckyOS 应用接入 Cookbook 的 test-grant，运行离线演�
 | 执行一批 | `node "$TOOL" run "$ID"` | 每次只触发一批，无自动排程。先扣减，失败或丢失回执时先查结果，不自动重试 |
 | 提前停止 | `node "$TOOL" stop "$ID"` | `stopping` 仅表示收到请求。核对终端 A 和 `.local/test-grant/<ID>.json` 的 `reason`、`completed`、`failure`、`loggedOut` |
 
+## Binder 文档验证
+
+在受信任的 Binder 仓库根目录使用 `tools/test-grant/examples/binder.mjs` 的绝对路径作为 `TOOL`，参考 Cookbook 中的 `tools/test-grant/binder.md` 和 `examples/binder.json`。核对本地应用清单、部署包摘要、Zone 和安装用户。只读时省略批次。得到写入授权后才用 `node "$TOOL" open --config "$CFG" --minutes 10 --batches 1`，在同一工作目录按上表执行。无需额外服务权限或模型额度。
+
+- 只操作本批随机前缀下的合成文档。两个仓库实例从同一版本编辑同一页。核对初始和成功更新两份回执，过期提交必须因版本条件失败，且不留回执。检查同步协调器保留冲突草稿与远端内容。
+- 核对 `.local/test-grant/binder-<UUID>.json` 与授权回执。成功样例有 27 次写入尝试、一次清理，解除 15 个绑定，前缀为空且入口不存在。失败提交在冲突前也可能已经绑定对象。检查所有预写键，避免误删正式库。共享对象的物理回收要另行确认。
+- 未确认清理时先按回执文件名的 UUID、时间和服务端日志核对。不要用管理员身份补跑、清空桶或删除其他测试的数据。`documents` 桶拒绝设置过期时间。
+
 ## 为新应用接入
 
 1. 只有固定 JSON 读取时，先用 `read.json`。用 `task.check` 绑定资源版本，在 `task.steps` 写入一批的固定断言。真实读取需要目标 OOD 的应用路由和分发版 SDK。
 2. 自定义流程参考 `tools/test-grant/examples/gomoku.mjs`，从应用自己的受信任入口调用 `cli(factory)`。在授权时验证参数并固定资源和策略。`prepare` 与 `check` 只使用 `get`。`run` 中每次 `post` 都要声明最坏的模型调用数。只对本批已确认创建的资源调用 `cleanup`，按版本回读结果。接入中断信号，等待所有请求收尾。
-3. 测试错账号、策略变化、并发、超额、过期、中断和清理失败。授权进程能执行受信任的业务代码，不能让控制命令接收脚本、路径、请求正文或令牌。同一系统用户的其他进程也能触发固定命令。
-4. 分开报告本机预留次数、服务端真实请求、Token 和费用。`reservedModelRequests` 是本地预留。用业务日志和平台回执核算实际消耗。核对跨短会话续期时，批间只用 `status`，`check` 会提前轮换。对照 AICC 时按独立请求配对，工具循环可能让多次请求共用一个 `trace_id`。标明哪些步骤使用模拟响应、哪些经过真实 OOD。退出时核对最新刷新令牌的注销和未清理资源。
+3. 静态应用需要 SDK 操作时参考 `tools/test-grant/examples/binder-bucket.mjs`。只能在可信入口代码选择传输，固定本机服务、操作、资源和清理条件。禁止记录会话材料或接受任意请求。
+4. 测试错账号、策略变化、并发、超额、过期、中断和清理失败。授权进程能执行受信任的业务代码，不能让控制命令接收脚本、路径、请求正文或令牌。同一系统用户的其他进程也能触发固定命令。
+5. 分开报告本机预留次数、服务端真实请求、Token 和费用。`reservedModelRequests` 是本地预留。用业务日志和平台回执核算实际消耗。核对跨短会话续期时，批间只用 `status`，`check` 会提前轮换。对照 AICC 时按独立请求配对，工具循环可能让多次请求共用一个 `trace_id`。标明哪些步骤使用模拟响应、哪些经过真实 OOD。退出时核对最新刷新令牌的注销和未清理资源。

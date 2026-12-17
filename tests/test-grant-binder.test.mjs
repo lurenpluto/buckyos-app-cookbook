@@ -1,0 +1,202 @@
+import assert from "node:assert/strict"
+import { createHash, randomUUID } from "node:crypto"
+import { readFile } from "node:fs/promises"
+import { test } from "node:test"
+import { createGrant } from "../tools/test-grant/grant.mjs"
+import { binder, validateBinder } from "../tools/test-grant/examples/binder.mjs"
+import { binderScope, binderTransport } from "../tools/test-grant/examples/binder-bucket.mjs"
+
+const config = JSON.parse(await readFile(new URL("../tools/test-grant/examples/binder.json", import.meta.url)))
+const bucket = "user/binder.alice.bns.did/alice/documents"
+const head = "heads/library"
+const ndn = {
+  buildNamedObjectByJson(type, value) {
+    const text = JSON.stringify(value)
+    return [type + ":" + createHash("sha256").update(text).digest("hex"), text]
+  },
+}
+const missing = code => Object.assign(Error(code), { code })
+
+function fixture() {
+  const objects = new Map(), rows = new Map([[head, { key: head, version: 50 }]])
+  let prefix, version = 50
+  const key = relative => prefix + relative
+  const client = {
+    stat: async () => ({ bucket_id: bucket, kind: "object", data_policy: "documents", versioning: false }),
+    async listObjects(id, options) {
+      assert.equal(id, bucket)
+      prefix ??= options.prefix
+      assert.match(prefix, /^cookbook-tests\/[0-9a-f-]{36}\/$/)
+      assert.equal(options.prefix, prefix)
+      return { items: [...rows.values()].filter(row => row.key.startsWith(prefix)) }
+    },
+    async get(id, path) {
+      assert.equal(id, bucket)
+      assert.ok(path.startsWith(prefix))
+      if (!rows.has(path)) throw missing("no_such_key")
+      return rows.get(path)
+    },
+    async fetchObject(id, path) {
+      const item = await this.get(id, path)
+      return new Response(objects.get(item.obj_id))
+    },
+    async put(id, value) {
+      assert.equal(id, bucket)
+      assert.ok(value.key.startsWith(prefix) && objects.has(value.obj_id))
+      const old = rows.get(value.key)
+      if (old ? old.version !== value.if_version : value.if_none_match !== "*") throw missing("precondition_failed")
+      rows.set(value.key, { ...value, version: ++version, bucket_id: id, is_current: true, etag: value.obj_id })
+      return { version }
+    },
+    async batch(id, ops) {
+      const results = []
+      for (const op of ops) {
+        if (op.op === "put") results.push(await this.put(id, op))
+        else {
+          assert.equal(op.op, "delete")
+          const value = await this.get(id, op.key)
+          if (value.etag !== op.if_match) throw missing("precondition_failed")
+          results.push({ deleted: rows.delete(op.key) })
+        }
+      }
+      return results
+    },
+  }
+  const route = binderScope(bucket, ndn)
+  const send = (path, body) => route(client, (id, text) => objects.set(id, text), path, body)
+  async function write(label, post = send) {
+    const [id, text] = ndn.buildNamedObjectByJson("jobj", { format: "binder", version: 1, kind: "library", data: label })
+    await post("/register", { id, text }, 0)
+    await post("/bind", { key: "objects/" + id, obj_id: id, if_none_match: "*" }, 0)
+    return id
+  }
+  return { client, send, write, key, rows, objects }
+}
+
+function commit(id, base, submission = randomUUID()) {
+  return [
+    { op: "put", key: head, obj_id: id, ...(base ? { if_version: base } : { if_none_match: "*" }) },
+    { op: "put", key: "commits/" + submission, obj_id: id, if_none_match: "*", metadata: { submission } },
+  ]
+}
+
+test("Binder binds one batch to a local manifest, application and installed package", () => {
+  const { appDid, task } = config
+  const manifest = { name: "binder", did: appDid, version: task.version }
+  const validate = (extra, batches = 1, did = appDid) => validateBinder({ ...task, ...extra }, { batches }, did, manifest)
+  validate({})
+  validate({}, 0)
+  for (const extra of [{ version: "1.0.0" }, { sha256: "unknown" }, { prefix: "heads/" }, { endpoint: "local" }]) {
+    assert.throws(() => validate(extra))
+  }
+  assert.throws(() => validate({}, 2))
+  assert.throws(() => validate({}, 1, "did:bns:binder.bob"))
+  const site = { instance: "binder.alice.bns.did@alice", owner: "alice", digest: task.sha256 }
+  const sdk = { bucket: { userBucketId: () => bucket }, ndn }
+  assert.equal(typeof binderTransport(sdk, site, task), "function")
+  assert.throws(() => binderTransport(sdk, { ...site, digest: "a".repeat(64) }, task))
+  assert.throws(() => binderTransport(sdk, { ...site, instance: "other.alice.bns.did@alice" }, task))
+})
+
+test("Binder requires an empty non-versioned object prefix and canonical objects", async () => {
+  const { send, write, client, objects } = fixture()
+  await assert.rejects(write("before check"))
+  const stat = client.stat, list = client.listObjects
+  client.stat = async () => ({ ...await stat(), versioning: true })
+  await assert.rejects(send("/inspect"))
+  client.stat = stat
+  client.listObjects = async () => ({ items: [], next_start_after: "more" })
+  await assert.rejects(send("/inspect"))
+  client.listObjects = async () => ({ items: [{}] })
+  await assert.rejects(send("/inspect"))
+  client.listObjects = list
+  await send("/inspect")
+  await assert.rejects(send("/register", { id: "jobj:" + "a".repeat(64), text: "{}" }))
+  assert.equal(objects.size, 0)
+  const id = await write("one")
+  await assert.rejects(send("/bind", { key: head, obj_id: id, if_none_match: "*" }))
+  await assert.rejects(send("/binding/../heads/library"), /Invalid grant/)
+  await assert.rejects(send("/content/" + head))
+  await assert.rejects(send("/commit", commit(id, 2)))
+  await assert.rejects(send("/release", { run: randomUUID() }))
+})
+
+test("Binder guards receipt, stale version, physical key mapping and post-cleanup reads", async () => {
+  const { send, write, rows, key, objects } = fixture()
+  const run = await send("/inspect")
+  const first = await write("one")
+  const [{ version }] = await send("/commit", commit(first))
+  const second = await write("two")
+  assert.equal(await send("/content/objects/" + second.replace(":", "-")), objects.get(second))
+  await assert.rejects(send("/commit", commit(second)))
+  await send("/commit", commit(second, version))
+  const stale = commit(await write("three"), version)
+  await assert.rejects(send("/commit", stale), { code: "precondition_failed" })
+  assert.equal(rows.has(key(stale[1].key)), false)
+  assert.equal((await send("/binding/" + head)).obj_id, second)
+  assert.deepEqual(await send("/release", { run }), { removed: 6, remaining: 0, headAbsent: true })
+  assert.deepEqual([...rows.values()], [{ key: head, version: 50 }])
+  await assert.rejects(send("/inspect"))
+})
+
+test("Binder refuses cleanup of foreign bindings and changed ETags", async () => {
+  for (const changed of ["owner", "race"]) {
+    const { send, write, rows, key, client } = fixture()
+    const run = await send("/inspect")
+    const id = await write("one")
+    const item = rows.get(key("objects/" + id))
+    if (changed === "owner") item.metadata.cookbook_run = randomUUID()
+    else {
+      const batch = client.batch.bind(client)
+      client.batch = (...args) => {
+        item.etag = "changed"
+        return batch(...args)
+      }
+    }
+    await assert.rejects(send("/release", { run }))
+    assert.ok(rows.has(item.key))
+  }
+})
+
+test("Binder runs bounded cleanup on a lost write response, stop, or cleanup failure", async () => {
+  for (const fault of ["lost", "stop", "cleanup"]) {
+    const { send, write, rows } = fixture()
+    let receipt, grant
+    const job = binder(async ({ post }) => {
+      await write("temporary", post)
+    }, async () => async r => { receipt = r })
+    const session = {
+      async refresh() {},
+      async request(path, { body, signal, guard, cleanup }) {
+        guard()
+        signal.throwIfAborted()
+        if (path === "/release") {
+          assert.equal(cleanup, true)
+          if (fault === "cleanup") throw Error("unavailable")
+        }
+        const response = await send(path, body)
+        if (path === "/bind") {
+          if (fault === "stop") grant.stop("stopped")
+          throw Error("sensitive response")
+        }
+        return response
+      },
+    }
+    grant = createGrant({ minutes: 1, batches: 1 }, job, session, new AbortController().signal)
+    try {
+      assert.equal((await grant.dispatch("check")).ok, true)
+      const result = await grant.dispatch("run")
+      assert.equal(result.error, { lost: "run", stop: "stopped", cleanup: "cleanup" }[fault])
+      assert.equal(grant.status().attemptedWrites, 2)
+      assert.equal(grant.status().attemptedCleanups, 1)
+      assert.equal(grant.status().remaining, 0)
+      assert.equal(grant.status().completed, 0)
+      assert.equal(grant.status().reservedModelRequests, 0)
+      assert.equal(receipt.error, "unconfirmed")
+      assert.equal(receipt.cleanup?.removed, fault === "cleanup" ? undefined : 1)
+      assert.equal(rows.size, fault === "cleanup" ? 2 : 1)
+    } finally {
+      grant.stop("test")
+    }
+  }
+})

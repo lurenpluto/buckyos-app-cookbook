@@ -1,0 +1,9 @@
+{
+  "zone": "alice.example.test",
+  "owner": "alice",
+  "appDid": "did:bns:binder.alice",
+  "task": {
+    "version": "0.1.14",
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }
+}

@@ -2,7 +2,7 @@
 
 [返回 Cookbook](../../README.md) · [源代码快照](https://github.com/lurenpluto/binder/tree/0095e196a35faf02a21484495a743aa9ecbc4c9d) · [应用清单](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/dapp_meta/app.json)
 
-Binder 0.1.14 是一个静态网页应用，SDK 为 0.7.223。这里跟踪一次用户编辑，观察怎样保留本机草稿、提交到用户桶，并在网络响应丢失时避免重复提交。证据来自源码与隔离测试，普通应用会话的跨设备实机结果需另行验证。
+Binder 0.1.14 是一个静态网页应用，SDK 为 0.7.223。这里跟踪一次用户编辑，观察怎样保留本机草稿、提交到用户桶，并在网络响应丢失时避免重复提交。普通 Binder 会话已在真实 OOD 上完成[读写、冲突和清理](../../tools/test-grant/binder.md#binder-ood-实测)。本地草稿使用内存记录，跨设备浏览器行为待验证。
 
 ## 从编辑到远端回执
 
@@ -24,6 +24,10 @@ node --experimental-strip-types --test tests/sync.test.ts tests/recovery.test.ts
 ```
 
 在上述版本上共 39 项通过。建议先读“丢失回执不重复提交”和“请求期间的新编辑不会被旧回执覆盖”两个用例，再读[备份恢复测试](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/tests/recovery.test.ts)。需要验证真实服务时，区分使用临时原生服务的实验和已登录用户的 Zone，见[原项目说明](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/README.md)。
+
+## 用受限授权验证一次真实冲突
+
+[复测步骤与回执](../../tools/test-grant/binder.md)使用两个原生仓库实例，在同一个随机前缀里编辑同一页。旧版本应触发冲突，用户能保留本地草稿，远端不产生失败回执。失败方预先创建的对象也需要解除绑定。核对入口、回执与对象三类键，再检查授权终端的注销结果。实测仅用合成笔记，不修改应用脚本。
 
 ## 交付时容易混淆的命令
 

@@ -69,7 +69,7 @@ export async function operate(plan, { job, session, login }, signal, output = pr
   requireValid(!result.failure)
 }
 
-export async function cli(factory = readTask, args = process.argv.slice(2)) {
+export async function cli(factory = readTask, args = process.argv.slice(2), transport) {
   if (args.length === 1 && args[0] === "--help") return console.log(usage)
   let plan
   try {
@@ -98,7 +98,7 @@ export async function cli(factory = readTask, args = process.argv.slice(2)) {
     const config = await readJson(plan.config)
     const job = await factory(structuredClone(config.task), plan, config.appDid)
     stage = "本机网关、部署实例或分发版 SDK"
-    const connection = await openSession(config, parent.signal)
+    const connection = await openSession(config, parent.signal, undefined, transport)
     stage = "授权终端输出、私有目录权限和注销结果"
     console.error("目标应用", config.appDid, "账号", config.owner, "Zone", config.zone)
     console.error("同一系统用户的进程可触发固定命令。核对计划后输入密码，Ctrl+C 取消。")

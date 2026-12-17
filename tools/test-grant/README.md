@@ -1,6 +1,6 @@
 # 限时授权与分批测试
 
-[工具清单](../README.md) · [开发 SKILL](../../skills/buckyos-test-grant/SKILL.md) · [五子棋原始实验](../../apps/gomoku/tools.md#限时自动化怎么用) · [AI 用量核对](../ai-usage/README.md)
+[工具清单](../README.md) · [开发 SKILL](../../skills/buckyos-test-grant/SKILL.md) · [五子棋原始实验](../../apps/gomoku/tools.md#限时自动化怎么用) · [Binder 读写与冲突](binder.md) · [AI 用量核对](../ai-usage/README.md)
 
 用户在本机终端登录一次，批准固定应用和测试计划。后台进程只能查询、检查、触发一批或停止。批次串行执行，耗尽、到期、主动停止或任务失败时关闭入口，尝试注销本次登录。**开启授权不会自动执行批次。**
 
@@ -9,6 +9,7 @@
 | 学习操作、测试控制脚本 | `demo` | Linux、Node.js 24，无需 OOD 或依赖安装 |
 | 验证应用的固定 JSON 读取 | `open --config` | 本机 OOD、分发版 WebSDK、应用实例与[读取配置](examples/read.json) |
 | 运行自己的测试流程 | 在应用中调用 `cli(factory)` | 受信任的应用代码，固定资源、请求上限和清理方法。见[五子棋示例](examples/gomoku.mjs) |
+| 核对 Binder 存储和冲突 | [Binder 文档实验](binder.md) | 本机 OOD、可信 Binder 源码、部署包摘要与[合成配置模板](examples/binder.json) |
 
 ## 五分钟离线演示
 
@@ -103,11 +104,17 @@ await cli(({ revision }) => {
 | `name` | 终端显示的固定任务名，不放身份或令牌 |
 | `prepare({get, signal})` | 可选。在登录后、启动计时前固定版本、策略或资源，只读。失败时注销并退出 |
 | `check({get, signal})` | 每次 `check` 和 `run` 先轮换会话，再调用此检查。失败会终止授权 |
-| `run({get, post, cleanup, signal})` | 每批调用一次。请求都用应用内路径，`get(path, extraSignal)` 可附加更短的中断信号。长循环也需主动检查 `signal` |
-| `writes`、`modelRequests` | 每批的普通 POST 次数和模型请求上限，默认均为 0。调用 `post(path, body, cost)` 前按最坏情况预扣，含重试。不会触发推理的写入也需明确传 `0` |
-| `cleanups` | 每批可用的收尾 POST 次数，默认 0。用 `cleanup(path, body)` 释放本批已确认创建的资源。保留有限的退出清理时间，不续期、不做新推理。应用代码负责核对资源归属、版本和清理结果 |
+| `run({get, post, cleanup, signal})` | 每批调用一次。默认使用应用内路径，`get(path, extraSignal)` 可附加更短的中断信号。长循环也需主动检查 `signal` |
+| `writes`、`modelRequests` | 每批的 `post` 操作次数和模型请求上限，默认均为 0。调用 `post(path, body, cost)` 前按最坏情况预扣，含重试。不会触发推理的写入也需明确传 `0` |
+| `cleanups` | 每批可用的 `cleanup` 操作次数，默认 0。用 `cleanup(path, body)` 释放本批已确认创建的资源。保留有限的退出清理时间，不续期、不做新推理。应用代码负责核对资源归属、版本和清理结果 |
 
-普通请求仅发送到应用的本机 HTTPS 入口，校验证书，不跟随重定向。当前适用于 JSON 请求和响应，支持 200 和 201，响应最多 1 MiB，普通请求超时 30 秒。需要文件流、浏览器登录跳转或跨区邀请时应单独验证。
+默认传输只访问应用的本机 HTTPS 入口，校验证书，不跟随重定向。当前适用于 JSON 请求和响应，支持 200 和 201，响应最多 1 MiB，普通请求超时 30 秒。需要文件流、浏览器登录跳转或跨区邀请时应单独验证。
+
+### 静态应用如何访问系统服务
+
+[Binder 文档实验](binder.md)通过 `cli(factory, process.argv.slice(2), transport)` 在入口代码中选择[专用传输](examples/binder-bucket.mjs)。配置和控制端均无法指定模块或目标地址。`transport(sdk, site, task)` 在登录前固定桶、部署摘要和测试范围，返回的发送函数按调用接收 `(site, token, path, payload, signal)`。只有可信代码可以实现传输。短令牌限当前请求使用，不能保存、打印、返回或转发到其他服务。
+
+Binder 将固定操作名映射为本机 NFS 服务调用，禁止重定向。`get` 只能读取，`post` 与 `cleanup` 按业务操作计数。一次批量提交可写入多个键，清理可包含列举、批量删除和回读。适配器需独立限制每个操作的对象、范围与数量，记录实际结果。参见[实测计数](binder.md#binder-ood-实测)。
 
 ## 用五子棋验证付费步骤的边界
 
@@ -143,7 +150,7 @@ node "$TOOL" open --config "$CFG" --minutes 120 --batches 3
 
 **同一 Linux 用户的进程可以触发已开放的固定操作。** 编号用来区分授权，不能替代操作系统隔离。使用受信任的工作目录、SDK 和任务代码。任务代码在授权进程内运行，能使用 Node.js 自身的能力。本地限额依赖应用对副作用和最坏消耗的正确声明。平台仍按原有身份与策略计费，没有通过该工具取得独立 Token 或 Credit 配额。
 
-2026-12-17 在 Node.js 24.22.0 验证了[控制与任务测试](../../tests/test-grant.test.mjs)、[会话测试](../../tests/test-grant-session.test.mjs)和跨进程演示。一次 1 分钟的演示在两批中执行一批，中途检查一次，进程用时 60.05 秒。剩余一批时按原截止时间自动退出，入口关闭，回执为 `expired`。分发版 WebSDK 0.7.223 在拦截网络的临时终端完成了登录、两次轮换、只读断言和注销。五子棋 0.11.0 的隔离副本使用原始 `runPair`、Deno 回环服务、模拟 Verify Hub 和模拟 AI，完成两局各一轮、3 次模拟推理与 2 次工具调用。另在真实 OOD 核对了五子棋和 Binder 的网关部署信息。
+2026-12-17 在 Node.js 24.22.0 验证了[控制与任务测试](../../tests/test-grant.test.mjs)、[会话测试](../../tests/test-grant-session.test.mjs)和跨进程演示。一次 1 分钟的演示在两批中执行一批，中途检查一次，进程用时 60.05 秒。剩余一批时按原截止时间自动退出，入口关闭，回执为 `expired`。分发版 WebSDK 0.7.223 在拦截网络的临时终端完成了登录、两次轮换、只读断言和注销。五子棋 0.11.0 的隔离副本使用原始 `runPair`、Deno 回环服务、模拟 Verify Hub 和模拟 AI，完成两局各一轮、3 次模拟推理与 2 次工具调用。后续在真实 OOD 上分别验证了五子棋对战和 [Binder 文档提交](binder.md#binder-ood-实测)。
 
 ## 五子棋 OOD 实测
 
@@ -170,4 +177,4 @@ node "$TOOL" open --config "$CFG" --minutes 120 --batches 3
 
 复核时按测试局逐一比对应用导出与 SQLite 落子、决策和终局。旧局可能同时到期，库中总行数的差值无法确定新增局数。再把[用量分析](../ai-usage/README.md)的逐次请求与同一应用、同一批次时间段的 AICC 输入输出比对。本轮 18 个独立 `task_id` 对应 12 个 `trace_id`，每次 xLLM 决策的两次请求共用一个追踪编号。18 次全部成功，回执合计 15,748 Token，无本地接管、兜底或迟到。按应用和时间关联时，如果还有并发调用，要额外核对任务标识或标明归属不确定。
 
-本次实机未验证尚余批次时自然到期、强制中断中的异常清理、注销后短令牌是否立即失效，以及其他应用的真实工作负载。
+本次实机未验证尚余批次时自然到期、强制中断中的异常清理、以及注销后短令牌是否立即失效。

@@ -149,11 +149,15 @@ export function appSession(site, hub, inspect, send = localRequest, now = Date.n
   }
 }
 
-export async function openSession(config, signal, prompt = password) {
+export const loadSdk = () => import(pathToFileURL(resolve(tool, "dist/node.mjs")).href)
+
+export async function openSession(config, signal, prompt = password, transport) {
   const inspect = async () => target(config, await gateway())
   const site = await inspect()
-  const sdk = await import(pathToFileURL(resolve(tool, "dist/node.mjs")).href)
-  const session = appSession(site, verifyHub(sdk), inspect)
+  const sdk = await loadSdk()
+  const send = transport === undefined ? localRequest : transport(sdk, site, config.task)
+  requireValid(typeof send === "function")
+  const session = appSession(site, verifyHub(sdk), inspect, send)
   return { session, login: async () => {
     const secret = await prompt(site.owner, signal)
     signal.throwIfAborted()
