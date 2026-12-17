@@ -14,6 +14,16 @@ node --test
 
 第一份样例只有一个决策，实际包含两次模型请求和一次工具调用，合计 50 Token。第二份同样上报 50 Token，但三次请求只有两份用量回执，工具会标明总量未知。参见[输入格式、示例和报告口径](tools/ai-usage/README.md)。
 
+## 检查已有应用包
+
+本机装有 BuckyOS CLI 时，可对已有的静态网页或脚本应用做本地检查。下面的命令不登录或部署。
+
+```bash
+node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
+```
+
+[PIKG 交付工具](tools/pikg-delivery/README.md)支持安装预检、首装、升级、上架、App DID 验签、分享和访客复验。真实操作需要本机 OOD 环境，写入命令需显式加 `--apply`。
+
 ## 按任务阅读
 
 | 要做的事 | 建议入口 |
@@ -22,7 +32,7 @@ node --test
 | 选择 AICC、xLLM 或 Jarvis，验证模型、工具和会话 | [设计一轮 AI 对照](recipes/ai-testing.md) |
 | 分批执行受限的后台测试 | [五子棋的授权、执行和注销流程](apps/gomoku/tools.md#限时自动化怎么用) |
 | 分析自己的日志 | [离线 AI 用量分析](tools/ai-usage/README.md) · [工具清单与提取计划](tools/README.md) |
-| 交付 PIKG、核对升级、上架或分享 | [交付检查](skills/buckyos-app-integration/references/delivery.md) |
+| 交付 PIKG、核对升级、上架或分享 | [PIKG 命令与配置](tools/pikg-delivery/README.md) · [交付检查](skills/buckyos-app-integration/references/delivery.md) |
 
 ## 应用案例
 
@@ -35,7 +45,7 @@ node --test
 
 ## 给编程助手
 
-读取 [buckyos-app-integration](skills/buckyos-app-integration/SKILL.md)，也可把整个 `skills/buckyos-app-integration/` 目录复制到所用助手的技能目录，保留 `references/` 和 `agents/`。本仓库不会自动安装手册或改变任何 Agent 的默认会话。
+按任务读取 [应用集成 SKILL](skills/buckyos-app-integration/SKILL.md) 或 [PIKG 交付 SKILL](skills/buckyos-pikg-delivery/SKILL.md)。也可把相应的完整技能目录复制到助手的技能目录，保留所有子目录。交付命令需要单独定位 Cookbook 的工具目录。本仓库不会自动安装手册或改变任何 Agent 的默认会话。
 
 > 使用 $buckyos-app-integration，在当前应用中定位授权、保存和测试入口。模拟受邀人只能批注一份文档，验证跨文档拒绝和撤销。先不部署、不发消息、不调用模型。
 

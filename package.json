@@ -7,6 +7,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "ai-usage": "node tools/ai-usage/cli.mjs"
+    "ai-usage": "node tools/ai-usage/cli.mjs",
+    "pikg-delivery": "node tools/pikg-delivery/cli.mjs"
   }
 }

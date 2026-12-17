@@ -37,4 +37,4 @@ node --experimental-strip-types --test tests/sync.test.ts tests/recovery.test.ts
 | `--publish` | 登录上架并回读，可能登记 App DID |
 | `--copy-to-documents` 或 `--share` | 两者都将已上架的包保存到个人目录，后者还会创建或复用最长七天的下载链接 |
 
-五子棋的发布命令把上架与分享连在一起。抽取工具时把这两步拆成独立的授权和验收项，见[交付检查](../../skills/buckyos-app-integration/references/delivery.md)。
+五子棋的发布命令把上架与分享连在一起。[通用交付工具](../../tools/pikg-delivery/README.md)把两步拆成独立命令。可从[静态应用配置](../../tools/pikg-delivery/examples/web.json)开始，另见[交付检查](../../skills/buckyos-app-integration/references/delivery.md)。

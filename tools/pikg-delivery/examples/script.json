@@ -1,0 +1,40 @@
+{
+  "zone": "alice.example.test",
+  "owner": "alice",
+  "appDid": "did:bns:board.alice",
+  "appType": "dapp",
+  "subpackages": [
+    "script"
+  ],
+  "grant": [
+    "sso/share/directed",
+    "sso/share/open"
+  ],
+  "folder": "Board",
+  "requireSigned": false,
+  "requireAppDid": true,
+  "probes": [
+    {
+      "path": "/",
+      "status": 200,
+      "contains": "Board"
+    },
+    {
+      "path": "/api/rooms",
+      "status": 401,
+      "headers": {
+        "X-Board": "1"
+      }
+    }
+  ],
+  "serviceConfig": {
+    "storage_quota_mib": 4,
+    "buckets": {
+      "moves": {
+        "kind": "data",
+        "data_policy": "temp",
+        "default_ttl_days": 1
+      }
+    }
+  }
+}

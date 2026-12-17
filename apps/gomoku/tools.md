@@ -2,7 +2,7 @@
 
 [返回五子棋案例](README.md) · [应用操作说明](https://github.com/lurenpluto/gomoku/blob/7d24ef6009aa9b21a7911fff4335ad27f29ff2da/README.md) · [可移植的交付检查](../../skills/buckyos-app-integration/references/delivery.md)
 
-**运行前先确认目标。** 松间五子棋 0.11.0 的 OOD 脚本绑定了部署目标、应用身份、SDK 路径和业务规则。换应用时先核对这些值，在其他项目目录执行相同命令也不会自动切换目标。如只需分析 AI 用量，可直接在 Cookbook 使用[离线分析工具](../../tools/ai-usage/README.md)。其他跨项目复用见[提取方案](../../tools/README.md)。
+**运行前先确认目标。** 松间五子棋 0.11.0 的 OOD 脚本绑定了部署目标、应用身份、SDK 路径和业务规则。换应用时先核对这些值，在其他项目目录执行相同命令也不会自动切换目标。如只需分析 AI 用量，可直接在 Cookbook 使用[离线分析工具](../../tools/ai-usage/README.md)。使用通用交付工具时从[脚本应用示例](../../tools/pikg-delivery/examples/script.json)开始，按[配置说明](../../tools/pikg-delivery/README.md)替换应用信息和探针。其他跨项目复用见[提取方案](../../tools/README.md)。
 
 ## 命令会做什么
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "BuckyOS PIKG 交付"
+  short_description: "核对 PIKG 安装、升级、上架、签名和访客分享下载"
+  default_prompt: "使用 $buckyos-pikg-delivery 核对指定包与交付配置，先完成本地检查，列出目标 OOD 上的预检步骤。"

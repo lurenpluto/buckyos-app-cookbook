@@ -1,0 +1,21 @@
+{
+  "zone": "alice.example.test",
+  "owner": "alice",
+  "appDid": "did:bns:notebook.alice",
+  "appType": "web",
+  "subpackages": [
+    "web"
+  ],
+  "grant": [],
+  "folder": "Notebook",
+  "requireSigned": false,
+  "requireAppDid": false,
+  "serviceConfig": {
+    "buckets": {
+      "documents": {
+        "kind": "object",
+        "data_policy": "documents"
+      }
+    }
+  }
+}
