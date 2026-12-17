@@ -29,6 +29,8 @@ node --experimental-strip-types --test tests/sync.test.ts tests/recovery.test.ts
 
 [复测步骤与回执](../../tools/test-grant/binder.md)使用两个原生仓库实例，在同一个随机前缀里编辑同一页。旧版本应触发冲突，用户能保留本地草稿，远端不产生失败回执。失败方预先创建的对象也需要解除绑定。核对入口、回执与对象三类键，再检查授权终端的注销结果。实测仅用合成笔记，不修改应用脚本。
 
+[授权到期与中断](../../tools/test-grant/binder.md#授权到期与中断实测)记录了任务尚在执行时的停止、自然到期、响应丢失和 `SIGTERM`。四组均完成解绑和注销。若进程直接退出，内存中的清单会丢失，详见隔离实验。
+
 ## 交付时容易混淆的命令
 
 [部署脚本](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/scripts/deploy-ood.mjs)绑定应用身份和环境。下列参数均属于 Binder 的 `node scripts/deploy-ood.mjs`，请先检查目标，按授权选择单项运行。

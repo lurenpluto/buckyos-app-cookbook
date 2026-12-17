@@ -19,11 +19,10 @@ export function validateBinder(task, plan, appDid, manifest) {
     manifest.version === version && typeof sha256 === "string" && /^[a-f0-9]{64}$/.test(sha256))
 }
 
-export async function exercise({ get, post }, report, codec) {
+export async function createDocument({ get, post }, report, codec) {
   const { NativeRepository } = await read("storage/native.ts")
   const { uid, createLibrary } = await read("domain/model.ts")
-  const { textBlock, applyCommand } = await read("domain/commands.ts")
-  const { PreconditionFailed, SyncCoordinator } = await read("sync/coordinator.ts")
+  const { textBlock } = await read("domain/commands.ts")
   const buckets = {
     get: (_, key) => get("/binding/" + keyPath(key)),
     put: (_, value) => post("/bind", value, 0),
@@ -48,6 +47,13 @@ export async function exercise({ get, post }, report, codec) {
   const left = await a.read(), right = await b.read()
   requireValid(equal(left, right) && equal(initial, left) && equal(book, right.library))
   report.initialVersion = initial.version
+  return { a, b, submission, initial, left, right, seed }
+}
+
+export async function exercise(ctx, report, codec) {
+  const { applyCommand } = await read("domain/commands.ts")
+  const { PreconditionFailed, SyncCoordinator } = await read("sync/coordinator.ts")
+  const { a, b, submission, initial, left, right, seed } = await createDocument(ctx, report, codec)
   const rename = (snapshot, title) => applyCommand(snapshot.library, {
     kind: "rename", type: "page", id: snapshot.library.pages[0].id, title,
   })
@@ -89,8 +95,8 @@ export async function exercise({ get, post }, report, codec) {
   report.step = "verified"
 }
 
-async function begin(run) {
-  const file = resolve(".local/test-grant/binder-" + run + ".json")
+export async function beginBinderReport(run, folder = ".local/test-grant") {
+  const file = resolve(folder, "binder-" + run + ".json")
   const handle = await open(file, "wx", 0o600)
   return async report => {
     try {
@@ -101,7 +107,7 @@ async function begin(run) {
   }
 }
 
-export function binder(play, start = begin) {
+export function binder(play, start = beginBinderReport) {
   let run
   return {
     name: "binder-conflict", writes: 27, cleanups: 1, modelRequests: 0,

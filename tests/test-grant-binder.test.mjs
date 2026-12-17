@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
-import { readFile } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { lifecycleCase } from "../tools/test-grant/examples/binder-lifecycle.mjs"
 import { test } from "node:test"
 import { createGrant } from "../tools/test-grant/grant.mjs"
 import { binder, validateBinder } from "../tools/test-grant/examples/binder.mjs"
@@ -200,3 +203,62 @@ test("Binder runs bounded cleanup on a lost write response, stop, or cleanup fai
     }
   }
 })
+
+for (const scenario of ["stop", "lost-response", "sigterm", "expiry"]) {
+  test("Binder · " + scenario + " cleans one committed document before logout", { timeout: 5000 }, async t => {
+    const folder = await mkdtemp(join(tmpdir(), "binder-life-"))
+    const controller = new AbortController()
+    t.after(async () => {
+      controller.abort()
+      await rm(folder, { recursive: true, force: true })
+    })
+    const { send, write, rows } = fixture()
+    let calls = 0, rotations = 0, closed = false
+    const session = {
+      async refresh() { rotations++ },
+      async request(path, { body, signal, guard, cleanup }) {
+        guard()
+        signal.throwIfAborted()
+        assert.equal(!!cleanup, path === "/release")
+        if (body && !cleanup) calls++
+        return send(path, body)
+      },
+      async close() {
+        assert.deepEqual([...rows.values()], [{ key: head, version: 50 }])
+        closed = true
+        return true
+      },
+    }
+    let report
+    async function create({ post }, record) {
+      report = record
+      for (const name of ["page", "section", "notebook"]) await write(name, post)
+      const root = await write("library", post)
+      const result = await post("/commit", commit(root), 0)
+      record.initialVersion = result[0].version
+    }
+    if (scenario === "expiry") t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() })
+    if (scenario === "expiry") {
+      const tick = setInterval(() => {
+        if (report?.step !== "waiting") return
+        clearInterval(tick)
+        t.mock.timers.tick(60_000)
+      }, 2)
+      t.after(() => clearInterval(tick))
+    }
+    const result = await lifecycleCase(scenario, { login: async () => {}, session }, controller, create, () => controller.abort(), folder)
+    assert.equal(calls, 9)
+    assert.equal(rotations, 1)
+    assert.equal(closed, true)
+    assert.equal(result.removed, 6)
+    assert.equal(result.remainingKeys, 0)
+    const names = await readdir(folder)
+    assert.equal(names.length, 2)
+    const business = join(folder, names.find(name => name.startsWith("binder-")))
+    assert.equal((await stat(business)).mode & 0o777, 0o600)
+    assert.deepEqual(JSON.parse(await readFile(business)), report)
+    assert.equal(report.step, scenario === "lost-response" ? "response_dropped" : result.reason)
+    if (scenario !== "lost-response") assert.equal(report.lateWriteBlocked, true)
+    if (scenario === "expiry") assert.equal(report.cancelled, Date.parse(report.expires))
+  })
+}
