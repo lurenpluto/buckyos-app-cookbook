@@ -1,0 +1,4 @@
+interface:
+  display_name: "BuckyOS 应用集成"
+  short_description: "接入跨区邀请与 AI，验证应用权限、自动化测试和安装包交付"
+  default_prompt: "使用 $buckyos-app-integration 核对本项目的 BuckyOS 集成，找出一个可独立验证的流程并用隔离测试验证成功和拒绝路径。"

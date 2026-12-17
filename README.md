@@ -1,0 +1,44 @@
+# BuckyOS App Cookbook
+
+从真实应用的代码和实验中整理 BuckyOS 开发方法，供应用开发者和编程助手共同维护。每个案例说明验证了什么、如何复现、换一个应用后要重新决定什么。
+
+## 先跑一个离线示例
+
+在仓库根目录用 **Node.js 24** 执行。无需安装依赖、登录 OOD 或调用模型。
+
+```bash
+node tools/ai-usage/cli.mjs tools/ai-usage/examples/gomoku-v3.json
+node tools/ai-usage/cli.mjs tools/ai-usage/examples/documents.json
+node --test
+```
+
+第一份样例只有一个决策，实际包含两次模型请求和一次工具调用，合计 50 Token。第二份同样上报 50 Token，但三次请求只有两份用量回执，工具会标明总量未知。参见[输入格式、示例和报告口径](tools/ai-usage/README.md)。
+
+## 按任务阅读
+
+| 要做的事 | 建议入口 |
+|---|---|
+| 选择静态网页或脚本应用，设计用户数据与跨区权限 | [邀请好友批注文档](recipes/data-and-invitations.md) |
+| 选择 AICC、xLLM 或 Jarvis，验证模型、工具和会话 | [设计一轮 AI 对照](recipes/ai-testing.md) |
+| 分批执行受限的后台测试 | [五子棋的授权、执行和注销流程](apps/gomoku/tools.md#限时自动化怎么用) |
+| 分析自己的日志 | [离线 AI 用量分析](tools/ai-usage/README.md) · [工具清单与提取计划](tools/README.md) |
+| 交付 PIKG、核对升级、上架或分享 | [交付检查](skills/buckyos-app-integration/references/delivery.md) |
+
+## 应用案例
+
+| 应用与版本 | 可复用的实践 | 验证边界 |
+|---|---|---|
+| [松间五子棋 0.11.0](apps/gomoku/README.md) | AppService、SQLite、资源邀请、通知、AI 对战、DID Object 和[八个辅助脚本](apps/gomoku/tools.md) | 包含多版 OOD 实验。对象读取成功与指定动作失败分别记录 |
+| [Binder 0.1.14](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复、发布与分享 | 源码和本地测试，实机跨设备行为待验证 |
+
+案例中的原项目命令要到各应用仓库执行。这里只保留可独立使用的工具、合成样本和可复查的资料。应用特定的部署脚本仍由原项目维护。查平台接口时参考 [BuckyOS 开发者文档](https://github.com/buckyos/buckyos/blob/8917dc1bd8f426b03161ef34a3e406ca7f47e992/sdk/zh_CN/README.md)并与目标 SDK 版本核对。
+
+## 给编程助手
+
+读取 [buckyos-app-integration](skills/buckyos-app-integration/SKILL.md)，也可把整个 `skills/buckyos-app-integration/` 目录复制到所用助手的技能目录，保留 `references/` 和 `agents/`。本仓库不会自动安装手册或改变任何 Agent 的默认会话。
+
+> 使用 $buckyos-app-integration，在当前应用中定位授权、保存和测试入口。模拟受邀人只能批注一份文档，验证跨文档拒绝和撤销。先不部署、不发消息、不调用模型。
+
+## 贡献一份实践
+
+有本地测试就可以贡献。请注明版本与验证范围，提供一条成功路径和一个失败场景。可从[应用模板](templates/app.md)开始，详见[协作说明](CONTRIBUTING.md)。

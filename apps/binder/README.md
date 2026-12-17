@@ -1,0 +1,40 @@
+# Binder 笔记
+
+[返回 Cookbook](../../README.md) · [源代码快照](https://github.com/lurenpluto/binder/tree/0095e196a35faf02a21484495a743aa9ecbc4c9d) · [应用清单](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/dapp_meta/app.json)
+
+Binder 0.1.14 是一个静态网页应用，SDK 为 0.7.223。这里跟踪一次用户编辑，观察怎样保留本机草稿、提交到用户桶，并在网络响应丢失时避免重复提交。证据来自源码与隔离测试，普通应用会话的跨设备实机结果需另行验证。
+
+## 从编辑到远端回执
+
+| 步骤 | 参考实现 | 迁移时应验证的情况 |
+|---|---|---|
+| 确定数据归属 | [运行入口](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/src/app/runtime.ts)用 Zone、用户、应用 ID 划分本机空间，在远端调用前复核登录身份 | 用户切换或 Zone 改变后保留原草稿，禁止把它提交给新用户。本机开发模式不能证明远端写入成功 |
+| 保留本机修改 | [本地存储](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/src/storage/local.ts)与[同步协调器](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/src/sync/coordinator.ts)追踪本地记录和提交进度 | 断网后恢复草稿。保存失败时保持失败提示，旧请求的回执不能清掉后续输入 |
+| 组织对象 | [对象图](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/src/storage/graph.ts)编码页面和目录，[原生仓库](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/src/storage/native.ts)访问文档与资源桶 | 移动页面可复用内容对象。图片只在历史中引用时仍应可恢复，篡改内容必须被识别 |
+| 解决并发与丢包 | [合并逻辑](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/src/domain/merge.ts)和[同步测试](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/tests/sync.test.ts)覆盖条件写入和回执恢复 | 不同字段的并发编辑可合并，同一字段冲突要保留选择。已成功但丢失响应时找回原回执，不重复提交 |
+
+五子棋用服务端版本保护同一棋局，Binder 用根对象的绑定版本保护用户文档。两者都要拒绝过期写入。Binder 还要保留离线期间的编辑，不能直接用远端最新快照覆盖本机草稿。对照[松间五子棋](../gomoku/README.md)。
+
+## 最小复现
+
+在 **Binder 仓库根目录** 使用 Node.js 24 运行下面的命令。只需本地测试数据，不登录、不部署。
+
+```bash
+node --experimental-strip-types --test tests/sync.test.ts tests/recovery.test.ts tests/graph.test.ts tests/deploy-ood.test.mjs
+```
+
+在上述版本上共 39 项通过。建议先读“丢失回执不重复提交”和“请求期间的新编辑不会被旧回执覆盖”两个用例，再读[备份恢复测试](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/tests/recovery.test.ts)。需要验证真实服务时，区分使用临时原生服务的实验和已登录用户的 Zone，见[原项目说明](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/README.md)。
+
+## 交付时容易混淆的命令
+
+[部署脚本](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/scripts/deploy-ood.mjs)绑定应用身份和环境。下列参数均属于 Binder 的 `node scripts/deploy-ood.mjs`，请先检查目标，按授权选择单项运行。
+
+| 参数 | 影响 |
+|---|---|
+| `--publish --check` | 本地检查现有包，检查后直接退出 |
+| `--published` | 登录并查询本版本货架记录 |
+| 无参数或 `--build` | 安装或升级，后者还会先重建。特定版本冲突可修改本地版本 |
+| `--publish` | 登录上架并回读，可能登记 App DID |
+| `--copy-to-documents` 或 `--share` | 两者都将已上架的包保存到个人目录，后者还会创建或复用最长七天的下载链接 |
+
+五子棋的发布命令把上架与分享连在一起。抽取工具时把这两步拆成独立的授权和验收项，见[交付检查](../../skills/buckyos-app-integration/references/delivery.md)。

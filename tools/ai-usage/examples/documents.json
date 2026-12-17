@@ -1,0 +1,43 @@
+{
+  "format": "ai-usage/v1",
+  "decisions": [
+    {
+      "id": "classify-01",
+      "source": "model",
+      "decisionMs": 32,
+      "tools": 1,
+      "calls": [
+        {
+          "model": "demo-tools",
+          "callMs": 10,
+          "inputTokens": 15,
+          "outputTokens": 5,
+          "totalTokens": 20
+        },
+        {
+          "model": "demo-tools",
+          "callMs": 20,
+          "inputTokens": 20,
+          "outputTokens": 10,
+          "reasoningTokens": 3,
+          "totalTokens": 30
+        }
+      ]
+    },
+    {
+      "id": "classify-02",
+      "source": "local",
+      "calls": []
+    },
+    {
+      "id": "classify-03",
+      "source": "fallback",
+      "decisionMs": 90,
+      "calls": [
+        {
+          "callMs": 87
+        }
+      ]
+    }
+  ]
+}

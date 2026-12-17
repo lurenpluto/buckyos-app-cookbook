@@ -1,0 +1,12 @@
+{
+  "name": "buckyos-app-cookbook",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "ai-usage": "node tools/ai-usage/cli.mjs"
+  }
+}

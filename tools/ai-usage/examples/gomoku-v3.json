@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 3,
+  "engine": "xllm",
+  "events": [
+    {
+      "kind": "update",
+      "revision": 3,
+      "trace": {
+        "transport": "ai",
+        "action": "move",
+        "side": "white",
+        "revision": 3,
+        "ai": {
+          "source": "aicc",
+          "model": "demo-tools",
+          "callMs": 32,
+          "totalTokens": 50,
+          "loop": {
+            "calls": [
+              {
+                "model": "demo-tools",
+                "callMs": 10,
+                "inputTokens": 15,
+                "outputTokens": 5,
+                "totalTokens": 20
+              },
+              {
+                "model": "demo-tools",
+                "callMs": 20,
+                "inputTokens": 20,
+                "outputTokens": 10,
+                "reasoningTokens": 3,
+                "totalTokens": 30
+              }
+            ],
+            "tools": [
+              {
+                "name": "compare_moves"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

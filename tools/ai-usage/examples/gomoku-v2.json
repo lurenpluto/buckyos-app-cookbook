@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 2,
+  "events": [
+    {
+      "kind": "update",
+      "revision": 3,
+      "trace": {
+        "transport": "ai",
+        "action": "move",
+        "side": "white",
+        "revision": 3,
+        "ai": {
+          "source": "aicc",
+          "model": "demo-chat",
+          "callMs": 110,
+          "inputTokens": 30,
+          "outputTokens": 10,
+          "reasoningTokens": 4,
+          "totalTokens": 40
+        }
+      }
+    },
+    {
+      "kind": "update",
+      "revision": 3,
+      "trace": {
+        "transport": "ai",
+        "action": "move",
+        "side": "white",
+        "revision": 3,
+        "ai": {
+          "source": "aicc",
+          "model": "demo-chat",
+          "callMs": 110,
+          "inputTokens": 30,
+          "outputTokens": 10,
+          "reasoningTokens": 4,
+          "totalTokens": 40
+        }
+      }
+    },
+    {
+      "kind": "update",
+      "revision": 5,
+      "trace": {
+        "transport": "ai",
+        "action": "move",
+        "side": "white",
+        "revision": 5,
+        "ai": {
+          "source": "tactic"
+        }
+      }
+    },
+    {
+      "kind": "update",
+      "revision": 7,
+      "trace": {
+        "transport": "ai",
+        "action": "move",
+        "side": "white",
+        "revision": 7,
+        "ai": {
+          "source": "fallback",
+          "reason": "timeout",
+          "callMs": 200,
+          "late": {
+            "source": "aicc",
+            "model": "demo-chat",
+            "callMs": 300,
+            "inputTokens": 40,
+            "outputTokens": 20,
+            "totalTokens": 60
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+node_modules/
+.local/
+.env
+.env.*
+*.log
+*.pikg
+*.sqlite*
+.DS_Store
+coverage/
