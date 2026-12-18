@@ -1,6 +1,6 @@
 ---
 name: buckyos-test-grant
-description: 为 BuckyOS 应用接入 Cookbook 的 test-grant，运行离线演示、只读 OOD 探针或已授权的分批后台测试，核对应用会话续期、执行预算、策略变化、Binder 文档冲突、临时绑定清理和注销。用于限时测试授权和自动化验证。排除部署上架、永久凭据管理与任意远程命令执行。
+description: 为 BuckyOS 应用接入 Cookbook 的 test-grant，运行离线演示、只读 OOD 探针或已授权的分批后台测试，核对应用会话续期、执行预算、策略变化、Binder 文档冲突、进程退出恢复、临时绑定清理和注销。用于限时测试授权和自动化验证。排除部署上架、永久凭据管理与任意远程命令执行。
 ---
 
 # BuckyOS 限时测试
@@ -40,6 +40,21 @@ description: 为 BuckyOS 应用接入 Cookbook 的 test-grant，运行离线演�
 - 按 `grantId` 配对回执。主动停止、丢失响应、信号中断和自然到期分别应为 `stopped`、`failed` 且 `failure=run`、`interrupted`、`expired`。每组 `completed=0`，9 次写入尝试，解除 6 个绑定并回读为空，最终注销成功。
 - 除丢失响应外，核对 `lateWriteBlocked` 和截止时间。日志按前缀比对已绑定和已解绑的键，再核对注销顺序。区分本机停止和平台侧撤销，区分可捕获信号和绕过清理的进程退出。
 - 空白业务回执可能表示任务仍在执行，先核对进程和控制入口。进程已退出时不要按前缀盲删或自动重跑。真实用户桶的清理需要先确认授权和键归属。
+
+### 进程异常退出后的恢复
+
+1. 在原 Binder 工作目录使用同一 Linux 用户，将 `RECOVER` 设为 Cookbook 中 `tools/test-grant/examples/binder-recover.mjs` 的绝对路径。先执行 `node "$RECOVER" list`，不登录。这里的 `RUN` 是清单中的完整测试 UUID，与控制端授权编号不同。列表可能包含活跃测试，先查原进程及回执。
+2. 已获只读核对授权时，运行 `node "$RECOVER" inspect "$RUN" --config "$CFG"`。在本机隐藏登录。记录当前绑定、冲突和未确认版本的意图数。旧版空白回执、清单损坏、目标变化或其他进程持锁时停止，不猜测要删除的键。
+3. 仅当用户明确批准清理这个批次后，运行 `node "$RECOVER" apply "$RUN" --config "$CFG"`。会重新登录并再次核对。出现冲突时整批保留，不自动重试、修改清单或扩大权限。确认 `recovered`、`remaining=0`、`headAbsent=true`、本次恢复会话已注销。重复调用已完成的批次只返回本地摘要。`cached=true` 时 `removed` 是历史数量，不计入本次解绑数。
+4. 旧会话注销状态和对象物理回收要单独核实。本机恢复不会接管旧登录，不会重开原任务。报告时区分仅在模拟桶、独立 NFS 和真实 OOD 验证过的行为。
+
+### 受控验证重新授权
+
+仅在获准**新建合成文档、模拟清理失败并重新授权清理**时，将 `TOOL` 指向 `tools/test-grant/examples/binder-recovery-probe.mjs`，从 Binder 根目录执行 `node "$TOOL" --run --config "$CFG"`。处理已有残留时直接使用上一节的恢复命令。
+
+- 一次隐藏输入，顺序登录 3 次。第一批写入 1 份文档，两个仓库实例读回后在本机拦截首次清理。仅此实测预期原回执有 `failure=cleanup`。必须确认 `loggedOut=true` 才进入下一步。
+- 本机定位本次 UUID，另开会话只读核对，注销后再开会话清理。两次核对都应有 6 个绑定、0 冲突、0 未确认版本。核对解除 6 个、余 0 个和入口不存在。检查 `recovery-probe-<UUID>.json` 的 `stage=verified` 与 `replayLocal=true`。
+- 验证中止时先从 `list` 查本批状态。保留原始失败回执，核对恢复清单和每次注销结果。不要重复运行创建脚本或将实测故障当成普通任务成功。
 
 ## 为新应用接入
 

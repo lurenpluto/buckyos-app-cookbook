@@ -3,6 +3,8 @@ import { createHash, randomUUID } from "node:crypto"
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { pendingJournals } from "../tools/test-grant/examples/binder-journal.mjs"
+import { recoveryProbe } from "../tools/test-grant/examples/binder-recovery-probe.mjs"
 import { lifecycleCase } from "../tools/test-grant/examples/binder-lifecycle.mjs"
 import { test } from "node:test"
 import { createGrant } from "../tools/test-grant/grant.mjs"
@@ -58,8 +60,9 @@ function fixture() {
         else {
           assert.equal(op.op, "delete")
           const value = await this.get(id, op.key)
+          if (value.version !== op.version) throw missing("no_such_key")
           if (value.etag !== op.if_match) throw missing("precondition_failed")
-          results.push({ deleted: rows.delete(op.key) })
+          results.push({ deleted: rows.delete(op.key), version: value.version })
         }
       }
       return results
@@ -260,5 +263,83 @@ for (const scenario of ["stop", "lost-response", "sigterm", "expiry"]) {
     assert.equal(report.step, scenario === "lost-response" ? "response_dropped" : result.reason)
     if (scenario !== "lost-response") assert.equal(report.lateWriteBlocked, true)
     if (scenario === "expiry") assert.equal(report.cancelled, Date.parse(report.expires))
+  })
+}
+
+for (const fault of ["none", "create-logout", "inspect-logout", "inspect-conflict", "apply-missing", "apply-logout"]) {
+  test("Binder 恢复实测 · " + fault, { timeout: 5000 }, async t => {
+    const dir = await mkdtemp(join(tmpdir(), "binder-probe-"))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const { client, rows, objects, write, key } = fixture()
+    const site = { instance: "binder.alice.bns.did@alice", owner: "alice", digest: config.task.sha256 }
+    const events = []
+    let deletes = 0
+    const connect = async (step, data, beforeSend) => {
+      const scoped = {
+        ...client,
+        async listObjects(...args) {
+          beforeSend?.()
+          return client.listObjects(...args)
+        },
+        async batch(id, ops) {
+          if (ops.some(op => op.op === "delete")) {
+            assert.equal(step, "apply")
+            deletes++
+          }
+          return client.batch(id, ops)
+        },
+      }
+      const sdk = { ndn, buckyos: { kRPCClient: class {} }, bucket: {
+        userBucketId: () => bucket, BucketClient: class { constructor() { return scoped } },
+      } }
+      const register = async (_, { body }) => {
+        const value = JSON.parse(body)
+        objects.set(value.obj_id, value.obj_data)
+        return new Response()
+      }
+      const send = binderTransport(sdk, site, config.task, register, data)
+      return {
+        async login() {
+          events.push("login-" + step)
+          if (step === "inspect" && fault === "inspect-conflict") rows.get(key(head)).version++
+          if (step === "apply" && fault === "apply-missing") rows.delete(key(head))
+        },
+        session: {
+          async refresh() {},
+          request(path, { body, signal, source }) {
+            return send(site, "synthetic", path, JSON.stringify(body), signal, source)
+          },
+          async close() {
+            events.push("logout-" + step)
+            return fault !== step + "-logout"
+          },
+        },
+      }
+    }
+    const create = async ({ post }, report) => {
+      for (const kind of ["page", "section", "notebook"]) await write(kind, post)
+      const [entry] = await post("/commit", commit(await write("library", post)), 0)
+      report.initialVersion = entry.version
+    }
+    const task = recoveryProbe(connect, new AbortController(), create, dir)
+    if (fault === "none") {
+      const result = await task
+      assert.equal(result.stage, "verified")
+      assert.equal(result.replayLocal, true)
+      assert.equal(result.apply.removed, 6)
+      const file = join(dir, (await readdir(dir)).find(name => name.startsWith("recovery-probe-")))
+      assert.equal((await stat(file)).mode & 0o777, 0o600)
+      const raw = await readFile(file, "utf8")
+      assert.deepEqual(JSON.parse(raw), result)
+      assert.doesNotMatch(raw, /alice|synthetic|jobj:|cookbook_write|session_token|refresh_token/)
+    } else {
+      await assert.rejects(task)
+    }
+    const steps = fault.startsWith("create") ? ["create"] : fault.startsWith("inspect") ? ["create", "inspect"] : ["create", "inspect", "apply"]
+    assert.deepEqual(events, steps.flatMap(name => ["login-" + name, "logout-" + name]))
+    assert.equal((await pendingJournals(dir)).length, Number(fault !== "none"))
+    assert.equal(deletes, Number(["none", "apply-logout"].includes(fault)))
+    assert.equal(rows.size, deletes ? 1 : fault === "apply-missing" ? 6 : 7)
+    assert.deepEqual(rows.get(head), { key: head, version: 50 })
   })
 }

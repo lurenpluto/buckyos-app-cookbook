@@ -34,7 +34,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 |---|---|
 | 选择静态网页或脚本应用，设计用户数据与跨区权限 | [邀请好友批注文档](recipes/data-and-invitations.md) |
 | 选择 AICC、xLLM 或 Jarvis，验证模型、工具和会话 | [设计一轮 AI 对照](recipes/ai-testing.md) |
-| 分批执行受限的后台测试 | [通用限时授权工具](tools/test-grant/README.md) · [五子棋的授权、执行和注销流程](apps/gomoku/tools.md#限时自动化怎么用) · [Binder 文档读写、冲突和清理](tools/test-grant/binder.md) |
+| 分批执行受限的后台测试 | [通用限时授权工具](tools/test-grant/README.md) · [五子棋的授权、执行和注销流程](apps/gomoku/tools.md#限时自动化怎么用) · [Binder 文档读写、冲突和清理](tools/test-grant/binder.md) · [崩溃恢复](tools/test-grant/binder-recovery.md) |
 | 分析自己的日志 | [离线 AI 用量分析](tools/ai-usage/README.md) · [工具清单与提取计划](tools/README.md) |
 | 交付 PIKG、核对升级、上架或分享 | [PIKG 命令与配置](tools/pikg-delivery/README.md) · [交付检查](skills/buckyos-app-integration/references/delivery.md) |
 
@@ -43,7 +43,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 | 应用与版本 | 可复用的实践 | 验证边界 |
 |---|---|---|
 | [松间五子棋 0.11.0](apps/gomoku/README.md) | AppService、SQLite、资源邀请、通知、AI 对战、DID Object 和[八个辅助脚本](apps/gomoku/tools.md) | 包含多版 OOD 实验。对象读取成功与指定动作失败分别记录 |
-| [Binder 0.1.14](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复、发布与分享 | 普通应用会话已在 OOD 验证读写和冲突。双设备浏览器待验证 |
+| [Binder 0.1.14](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复、发布与分享 | 已在 OOD 验证读写、版本冲突和[重新授权清理](tools/test-grant/binder-recovery.md#在真实-ood-验证重新授权)。双设备浏览器待验证 |
 
 案例中的原项目命令要到各应用仓库执行。这里只保留可独立使用的工具、合成样本和可复查的资料。应用特定的部署脚本仍由原项目维护。查平台接口时参考 [BuckyOS 开发者文档](https://github.com/buckyos/buckyos/blob/8917dc1bd8f426b03161ef34a3e406ca7f47e992/sdk/zh_CN/README.md)并与目标 SDK 版本核对。
 

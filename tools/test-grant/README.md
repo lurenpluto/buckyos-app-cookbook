@@ -11,6 +11,8 @@
 | 运行自己的测试流程 | 在应用中调用 `cli(factory)` | 受信任的应用代码，固定资源、请求上限和清理方法。见[五子棋示例](examples/gomoku.mjs) |
 | 核对 Binder 存储和冲突 | [Binder 文档实验](binder.md) | 本机 OOD、可信 Binder 源码、部署包摘要与[合成配置模板](examples/binder.json) |
 | 验证写入后的授权到期和中断 | [Binder 授权结束测试](binder.md#授权到期与中断实测) | 同上。专用脚本 `--run` 获得授权后自动执行 4 组，各用独立会话，约 1 分钟 |
+| 验证原会话注销后再授权清理 | [Binder 恢复实测](binder-recovery.md#在真实-ood-验证重新授权) | 专用脚本 `--run` 创建一份新合成文档，依次登录 3 个普通会话。恢复已有批次请用下一行的命令 |
+| 核查已有测试遗留资源 | [Binder 恢复指南](binder-recovery.md) | `list` 只读本机清单，`inspect` 和 `apply` 按一次运行 UUID 分别核对与清理 |
 
 ## 五分钟离线演示
 
@@ -113,7 +115,7 @@ await cli(({ revision }) => {
 
 ### 静态应用如何访问系统服务
 
-[Binder 文档实验](binder.md)通过 `cli(factory, process.argv.slice(2), transport)` 在入口代码中选择[专用传输](examples/binder-bucket.mjs)。配置和控制端均无法指定模块或目标地址。`transport(sdk, site, task)` 在登录前固定桶、部署摘要和测试范围，返回的发送函数按调用接收 `(site, token, path, payload, signal)`。只有可信代码可以实现传输。短令牌限当前请求使用，不能保存、打印、返回或转发到其他服务。
+[Binder 文档实验](binder.md)通过 `cli(factory, process.argv.slice(2), transport)` 在入口代码中选择[专用传输](examples/binder-bucket.mjs)。配置和控制端均无法指定模块或目标地址。`transport(sdk, site, task)` 在登录前固定桶、部署摘要和测试范围，返回的发送函数按调用接收 `(site, token, path, payload, signal, source)`。常规 `post` 的 `source` 由本地授权服务提供，含该次控制入口的 `dir` 和 `id`。传输可用它绑定本地清单，不能将这些字段发到远端。只有可信代码可以实现传输。短令牌限当前请求使用，不能保存、打印、返回或转发到其他服务。
 
 Binder 将固定操作名映射为本机 NFS 服务调用，禁止重定向。`get` 只能读取，`post` 与 `cleanup` 按业务操作计数。一次批量提交可写入多个键，清理可包含列举、批量删除和回读。适配器需独立限制每个操作的对象、范围与数量，记录实际结果。参见[实测计数](binder.md#binder-ood-实测)。
 

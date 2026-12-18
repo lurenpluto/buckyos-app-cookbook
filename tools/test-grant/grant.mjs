@@ -21,7 +21,7 @@ export function limits({ minutes, batches }, job) {
     modelRequests: batches ? modelRequests : 0, cleanups: batches ? cleanups : 0 })
 }
 
-export function createGrant(plan, job, session, parent, now = Date.now) {
+export function createGrant(plan, job, session, parent, now = Date.now, source) {
   const { minutes, batches, writes, modelRequests, cleanups } = limits(plan, job)
   const expires = now() + minutes * 60_000
   const controller = new AbortController()
@@ -85,7 +85,7 @@ export function createGrant(plan, job, session, parent, now = Date.now) {
       attemptedWrites++
       used += cost
       reserved += cost
-      return session.request(path, { body, signal, guard })
+      return session.request(path, { body, signal, guard, source })
     }
     const cleanup = async (path, body) => {
       try {
@@ -160,7 +160,7 @@ export async function control(dir, id, command) {
 export async function serve(dir, plan, job, session, parent, ready) {
   const id = randomBytes(8).toString("hex")
   const path = await socketPath(dir, id, true)
-  const grant = createGrant(plan, job, session, parent)
+  const grant = createGrant(plan, job, session, parent, Date.now, { dir, id })
   const pending = new Set()
   const server = createServer({ allowHalfOpen: true }, socket => {
     let text = ""

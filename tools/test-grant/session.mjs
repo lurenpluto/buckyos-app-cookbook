@@ -125,7 +125,7 @@ export function appSession(site, hub, inspect, send = localRequest, now = Date.n
       await accept(await hub.login(site.owner, secret, auth), true)
     },
     refresh,
-    async request(path, { body, signal, guard, cleanup = false }) {
+    async request(path, { body, signal, guard, cleanup = false, source }) {
       requireValid(pathAllowed(path))
       const payload = body === undefined ? undefined : JSON.stringify(body)
       requireValid(body === undefined || payload && Buffer.byteLength(payload) <= 2 ** 20)
@@ -136,7 +136,7 @@ export function appSession(site, hub, inspect, send = localRequest, now = Date.n
       guard()
       signal.throwIfAborted()
       requireValid(!closed && token && until > now())
-      return send(site, token, path, payload, signal)
+      return send(site, token, path, payload, signal, source)
     },
     async close() {
       closed = true
