@@ -5,7 +5,7 @@ import { readFile, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { admin, bytes, candidate, fixture } from "./fixtures/pikg.mjs"
-import { deliver, options } from "../tools/pikg-delivery/cli.mjs"
+import { checkSession, deliver, options } from "../tools/pikg-delivery/cli.mjs"
 import { checkInfo, snapshot, validateConfig } from "../tools/pikg-delivery/package.mjs"
 import { cliEnvironment, decode, sudo, temporary, zoneCheck } from "../tools/pikg-delivery/runtime.mjs"
 
@@ -72,7 +72,7 @@ test("PIKG · 命令行 check 使用私有快照，摘要错误先于外部命�
   assert.throws(() => decode("secret", true), error => !error.message.includes("secret"))
 })
 
-function installer(pkg, kind, { account = admin, mutate = () => {}, fail, prior = pkg.declared } = {}) {
+function installer(pkg, kind, { account = admin, mutate = () => {}, fetched, fail, prior = pkg.declared } = {}) {
   const log = []
   const io = {
     planFile: "/fixture/plan.json", probe: async () => "https://app.example.test/", wait: async () => {}, attempts: 2,
@@ -80,7 +80,7 @@ function installer(pkg, kind, { account = admin, mutate = () => {}, fail, prior 
       const [, action] = args
       log.push({ action, args, input })
       if (action === "whoami") return account
-      if (action === "fetch") return {}
+      if (action === "fetch") return { preflight: fetched }
       if (action === "get") return { details: {
         app_instance_id: pkg.instance, summary: { version: pkg.app.version }, spec: { permission: prior },
       } }
@@ -123,6 +123,81 @@ for (const type of ["web", "script"]) {
     }
   }))
 }
+
+const ordinary = { ...admin, principal_kind: "user", target_kind: "system", sudo: false }
+const asserted = { ...ordinary, appid: "buckycli", auth_method: "assertion" }
+const actor = { kind: "admin", owner_user_id: "alice", needs_password: false }
+
+test("PIKG · 登录方式与会话身份、账号、目标匹配，设备或错用普通会话不能提交", () => {
+  const { cfg } = fixture()
+  checkSession(admin, cfg)
+  checkSession({ ...ordinary, sudo: true }, cfg)
+  checkSession(ordinary, cfg, "password")
+  checkSession(asserted, cfg, "identity")
+  for (const [account, mode] of [
+    [ordinary, "temporary"], [admin, "password"], [asserted, "password"], [ordinary, "identity"],
+    [{ ...ordinary, sudo: true }, "password"], [{ ...asserted, auth_method: "password" }, "identity"],
+    [{ ...admin, target_kind: "app" }, "temporary"], [{ ...asserted, principal_kind: "device" }, "identity"],
+    [{ ...ordinary, principal: "bob" }, "password"],
+  ]) assert.throws(() => checkSession(account, cfg, mode), /会话账号/)
+  for (const [code, hint] of [["SUDO_REQUIRED", /--auth password/], ["PERMISSION_DENIED", /设备/],
+    ["POLICY_NOT_ALLOWED", /策略/]]) {
+    const error = { code, message: "private detail", details: { reason: "session_not_allowed" } }
+    assert.throws(() => decode(JSON.stringify({ error }), true),
+      e => e.code === code && hint.test(e.message) && !e.message.includes(error.message))
+  }
+})
+
+test("PIKG · 旧预检的缺项保持未知，管理员二次确认与 CLI 私钥身份分别处理", () => temporary(async dir => {
+  const { cfg, pkg } = await candidate(dir)
+  const legacy = await deliver("plan", pkg, cfg, installer(pkg, "UPGRADE").io)
+  assert.deepEqual(legacy.preflight, { state: "unreported", actor: null, blockers: null })
+  for (const [auth, account, kind, needs_password, state] of [
+    ["password", ordinary, "admin", true, "confirmation"], ["identity", asserted, "cli", false, "clear"],
+    ["temporary", admin, "admin", false, "clear"],
+  ]) {
+    const action = { ...actor, kind, needs_password }
+    const preflight = { actor: { ...action, acting_agent: "private" }, blockers: [] }
+    const { io, submits } = installer(pkg, "FRESH_INSTALL", { account, fetched: preflight, mutate: p => p.preflight = preflight })
+    io.auth = auth
+    const result = await deliver("install", pkg, cfg, io)
+    assert.deepEqual(result.preflight, { actor: action, blockers: [], state })
+    assert.equal(submits().length, 1)
+  }
+}))
+
+test("PIKG · fetch 和最终预检的阻断项取并集，未知阻断与不一致身份均不写入", async () => {
+  const { cfg, pkg } = fixture()
+  const clear = { actor, blockers: [] }
+  for (const [first, last] of [
+    [["session_not_allowed"], []], [[], ["future_blocker"]], [["admin_required"], ["admin_required", "version_rejected"]],
+  ]) {
+    const { io, submits } = installer(pkg, "FRESH_INSTALL", {
+      fetched: { actor, blockers: first }, mutate: p => p.preflight = { actor, blockers: last },
+    })
+    const { preflight } = await deliver("plan", pkg, cfg, io)
+    assert.equal(preflight.state, "blocked")
+    assert.deepEqual(preflight.blockers, [...new Set([...first, ...last])])
+    await assert.rejects(deliver("install", pkg, cfg, io), /预检阻止提交/)
+    assert.equal(submits().length, 0)
+  }
+  for (const invalid of [
+    { actor, blockers: "bad" }, { actor, blockers: [{}] }, { actor, blockers: ["not a code"] },
+    { ...clear, actor: { ...actor, kind: "cli" } }, { ...clear, actor: { ...actor, needs_password: true } },
+    { ...clear, actor: { ...actor, owner_user_id: "bob" } }, { ...clear, actor: { ...actor, kind: "other" } },
+  ]) {
+    const { io, submits } = installer(pkg, "FRESH_INSTALL", { fetched: clear, mutate: p => p.preflight = invalid })
+    await assert.rejects(deliver("install", pkg, cfg, io), /预检/)
+    assert.equal(submits().length, 0)
+  }
+  for (const change of [{ kind: "agent" }, { kind: "cli" }, { kind: "none" }, { needs_password: true }]) {
+    const { io, submits } = installer(pkg, "UPGRADE", {
+      mutate: p => p.preflight = { actor: { ...actor, ...change }, blockers: [] },
+    })
+    await assert.rejects(deliver("upgrade", pkg, cfg, io), /预检|二次密码/)
+    assert.equal(submits().length, 0)
+  }
+})
 
 test("PIKG · 错目标、包、计划用途、升级新增授权和交互意图均在提交前拒绝", async () => {
   const { cfg, pkg } = fixture()

@@ -26,7 +26,7 @@ Linux 下运行 `node tools/test-grant/cli.mjs demo --minutes 5 --batches 2`，�
 node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 ```
 
-[PIKG 交付工具](tools/pikg-delivery/README.md)支持安装预检、首装、升级、上架、App DID 验签、分享和访客复验。真实操作需要本机 OOD 环境，写入命令需显式加 `--apply`。
+[PIKG 交付工具](tools/pikg-delivery/README.md)支持安装身份预检、首装、升级、上架、App DID 验签、货架链接管理和访客复验。`share` 默认使用原生货架链接，旧版文件分享需指定 `--via documents`。真实操作需要本机 OOD 环境，写入命令需显式加 `--apply`。
 
 ## 按任务阅读
 

@@ -41,21 +41,64 @@ async function current(run, pkg) {
   return { version, permissions, matchesPackage }
 }
 
+function inspectPreflight(result, cfg) {
+  const value = result?.preflight
+  if (value === undefined) return
+  ensure(value && Array.isArray(value.blockers) && value.blockers.every(s =>
+    typeof s === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(s)), "预检阻断信息格式无效")
+  const actor = value.actor
+  if (actor == null) return { actor: null, blockers: value.blockers }
+  const { kind, needs_password, owner_user_id } = actor
+  ensure(["admin", "cli", "agent", "none"].includes(kind) && typeof needs_password === "boolean" &&
+    (kind === "none" || owner_user_id === cfg.owner), "预检会话类型或账号不符")
+  return { actor: { kind, needs_password, owner_user_id: kind === "none" ? null : cfg.owner }, blockers: value.blockers }
+}
+
+function preflight(fetch, dry) {
+  if (fetch?.actor && dry?.actor) {
+    ensure(fetch.actor.kind === dry.actor.kind && fetch.actor.needs_password === dry.actor.needs_password,
+      "生成计划和最终预检的身份或密码要求发生变化，请重新核对")
+  }
+  const actor = dry?.actor ?? fetch?.actor ?? null
+  const blockers = fetch || dry ? [...new Set([...(fetch?.blockers ?? []), ...(dry?.blockers ?? [])])] : null
+  const state = blockers?.length || actor?.kind === "none" ? "blocked" :
+    !actor ? "unreported" : actor.needs_password ? "confirmation" : "clear"
+  return { state, actor, blockers }
+}
+
+function allowSubmission({ state, actor, blockers }, auth) {
+  const hints = {
+    session_not_allowed: "请用管理员密码或已配置的管理员私钥，设备会话只能预检",
+    admin_required: "需要 Zone 管理员",
+    password_required: "需要所有者确认高风险包",
+    version_rejected: "请检查版本冲突并在应用项目升版",
+  }
+  if (state === "blocked") {
+    const codes = blockers.length ? blockers : ["session_not_allowed"]
+    throw new DeliveryError("预检阻止提交，" + codes.map(code => Object.hasOwn(hints, code) ?
+      code + "（" + hints[code] + "）" : code).join("、"))
+  }
+  if (actor) ensure(actor.kind === (auth === "identity" ? "cli" : "admin"), "预检身份与登录方式不符")
+  ensure(state !== "confirmation" || auth === "password", "需要二次密码确认，请用 --auth password 重新预检")
+}
+
 export async function prepare(run, pkg, cfg, planFile, intent) {
   const args = ["app", "install", pkg.path]
   const inspect = () => run([...args, "--dry-run"])
-  let checked, requested
+  let checked, requested, fetched
   try {
     checked = await inspect()
   } catch (error) {
     if (error.code !== "PLAN_REQUIRED") throw error
     ensure(intent !== "upgrade", "没有已安装实例，upgrade 不执行首次安装")
     requested = freshPermissions(pkg, cfg)
-    await run(["app", "fetch", pkg.path, "--owner", cfg.owner, "--plan", planFile],
+    const result = await run(["app", "fetch", pkg.path, "--owner", cfg.owner, "--plan", planFile],
       { install_params: { permissions: requested } })
+    fetched = inspectPreflight(result, cfg)
     args.push("--plan", planFile)
     checked = await inspect()
   }
+  const review = preflight(fetched, inspectPreflight(checked, cfg))
   const { plan, source } = checked
   const kind = plan?.plan_use
   const checks = {
@@ -76,7 +119,7 @@ export async function prepare(run, pkg, cfg, planFile, intent) {
   const planned = plan.install_params?.permissions ?? []
   ensure(sameGrants(expected, planned), "预检权限与首次明确授权或升级前的授权不一致")
   return { args, kind, expected, summary: {
-    plan: kind, alreadyInstalled, permissions: grants(planned), newPermissions: grants(checked.status?.new_permissions),
+    plan: kind, alreadyInstalled, preflight: review, permissions: grants(planned), newPermissions: grants(checked.status?.new_permissions),
   } }
 }
 
@@ -113,11 +156,12 @@ export async function readiness(run, pkg, probe, expected, { attempts = 24, wait
 export async function deploy(intent, pkg, cfg, io) {
   const { run, planFile, probe, notify } = io
   if (intent === "status") return readiness(run, pkg, probe, null, { attempts: 1 })
-  const { args, kind, expected, summary } = await prepare(run, pkg, cfg, planFile, intent)
+  const { args, expected, summary } = await prepare(run, pkg, cfg, planFile, intent)
   if (intent === "plan") return summary
   ensure(["install", "upgrade"].includes(intent), "未识别的交付操作")
   notify?.(summary)
   if (!summary.alreadyInstalled) {
+    allowSubmission(summary.preflight, io.auth)
     await unchanged(pkg)
     try {
       const result = await run(args)
@@ -130,5 +174,5 @@ export async function deploy(intent, pkg, cfg, io) {
       throw error
     }
   }
-  return { plan: kind, alreadyInstalled: summary.alreadyInstalled, ...await readiness(run, pkg, probe, expected, io) }
+  return { ...summary, ...await readiness(run, pkg, probe, expected, io) }
 }

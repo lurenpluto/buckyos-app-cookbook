@@ -127,6 +127,7 @@ function files(pkg, cfg, entry, reuse = false) {
     },
   }
   io.request = async url => new Response(url === link.url ? "landing" : bytes)
+  io.via = "documents"
   io.files = () => client
   io.save = async receipt => { io.receipt = receipt }
   return { io, log, client, plan, link }
@@ -148,6 +149,9 @@ test("PIKG · 分享先导入货架内容，缺少对象时上传原字节且不
   assert.deepEqual(log, ["create", "bye"])
   assert.equal(result.link.reused, false)
   assert.equal((await deliver("verify", pkg, cfg, { receipt: io.receipt, request: io.request })).verified, true)
+  const { via, ...legacy } = io.receipt
+  assert.equal(via, "documents")
+  await verifyReceipt(legacy, pkg, cfg, io.request)
   assert.equal(io.writes(), 0)
   for (const change of [{ url: "https://other.invalid/s/test" }, { expires: 0 }, { digest: "bad" }]) {
     await assert.rejects(verifyReceipt({ ...io.receipt, ...change }, pkg, cfg, assert.fail), /回执/)

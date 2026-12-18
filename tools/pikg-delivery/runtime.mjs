@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises"
 import { get } from "node:https"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -43,7 +43,17 @@ export function decode(stdout, failed) {
   if (!failed && value?.ok === true) return value.data
   const code = value?.error?.code
   const safe = /^[A-Z][A-Z0-9_]{1,63}$/.test(code) ? code : "CLI_ERROR"
-  throw Object.assign(new DeliveryError("BuckyOS CLI " + safe), { code: safe, details: value?.error?.details })
+  const reason = value?.error?.details?.reason
+  const hint = {
+    SUDO_REQUIRED: "非交互命令无法确认密码，请先核对任务状态，再使用 --auth password",
+    POLICY_NOT_ALLOWED: "当前身份不允许指定安装策略，交付工具不覆盖同版本",
+    ADMIN_REQUIRED: "需由 Zone 管理员执行",
+    PASSWORD_REQUIRED: "需由应用所有者确认",
+    SESSION_EXPIRED: "会话已过期，请先回读任务状态",
+    PERMISSION_DENIED: reason === "session_not_allowed" ? "设备等会话只能预检，请改用管理员身份" : undefined,
+  }[safe]
+  throw Object.assign(new DeliveryError("BuckyOS CLI " + safe + (hint ? "，" + hint : "")),
+    { code: safe, details: value?.error?.details })
 }
 
 export function cliEnvironment(dir, base = process.env) {
@@ -87,17 +97,23 @@ export async function password(owner, signal) {
   }
 }
 
-export async function sudo(sdk, owner, secret, signal, fetcher = fetch) {
+function credentials(sdk, owner, secret, signal, fetcher) {
   const nonce = Date.now()
   const rpc = new sdk.buckyos.kRPCClient(endpoint + "/kapi/verify-hub", null, nonce, {
     fetcher: (url, init) => fetcher(url, {
       ...init, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
     }),
   })
-  const result = await new sdk.VerifyHubClient(rpc).sudoByPassword({
+  const proof = {
     username: owner, password: sdk.buckyos.hashPassword(owner, secret, nonce), login_nonce: nonce,
-    target: { kind: "system", service_id: "control-panel" }, expires_in_secs: 600,
-  })
+    target: { kind: "system", service_id: "control-panel" },
+  }
+  return { hub: new sdk.VerifyHubClient(rpc), proof }
+}
+
+export async function sudo(sdk, owner, secret, signal, fetcher = fetch, seconds = 600) {
+  const { hub, proof } = credentials(sdk, owner, secret, signal, fetcher)
+  const result = await hub.sudoByPassword({ ...proof, expires_in_secs: seconds })
   ensure(result?.session_token, "未得到临时管理员会话")
   return result.session_token
 }
@@ -106,29 +122,99 @@ export function zoneCheck(info, cfg) {
   ensure(info?.node_info?.this_zone_host === cfg.zone, "本机网关的 Zone 与配置不符")
 }
 
-export async function authenticate(dir, cfg, cli, signal) {
+export async function authenticate(dir, cfg, cli, signal, auth = "temporary") {
   zoneCheck(await gateway(), cfg)
-  const sdk = await import(pathToFileURL(resolve(tool, "dist/node.mjs")).href)
-  const token = await sudo(sdk, cfg.owner, await password(cfg.owner, signal), signal)
+  const sdk = auth === "identity" ? null : await import(pathToFileURL(resolve(tool, "dist/node.mjs")).href)
+  return sessionFor(dir, cfg, cli, signal, sdk, auth)
+}
+
+export async function sessionFor(dir, cfg, cli, signal, sdk, auth, prompt = password, fetcher = fetch) {
+  ensure(["temporary", "password", "identity"].includes(auth), "未知登录方式")
   const file = join(dir, "session-token")
-  await writeFile(file, token, { mode: 0o600, flag: "wx" })
+  const flags = ["--zone", cfg.zone, "--endpoint", endpoint, "--yes", "--non-interactive", "--timeout", "8m"]
+  const identity = auth === "identity"
+  const ordinary = auth === "password"
+  const limited = (parent, ms) => (url, init) => {
+    ensure(new URL(url).origin === endpoint, "服务请求超出本机网关")
+    return fetcher(url, { ...init, redirect: "error", signal: AbortSignal.any([parent, AbortSignal.timeout(ms)]) })
+  }
+  let refresh, token, rollback
+  const close = async () => {
+    if (!refresh) return true
+    const rpc = new sdk.buckyos.kRPCClient(endpoint + "/kapi/verify-hub", null, null,
+      { fetcher: limited(AbortSignal.timeout(15000), 15000) })
+    return await rpc.call("logout", { refresh_token: refresh }) === true
+  }
+  if (!identity) {
+    const secret = await prompt(cfg.owner, signal)
+    if (ordinary) {
+      const { hub, proof } = credentials(sdk, cfg.owner, secret, signal, fetcher)
+      const pair = await hub.loginByPassword(proof)
+      refresh = pair?.refresh_token
+      token = pair?.session_token
+    } else token = await sudo(sdk, cfg.owner, secret, signal, fetcher)
+    try {
+      ensure(typeof token === "string" && token && (!ordinary || typeof refresh === "string" && refresh),
+        "未得到完整的控制面板会话")
+      await writeFile(file, token, { mode: 0o600, flag: "wx" })
+    } catch (error) {
+      await close().catch(() => false)
+      throw error
+    }
+  }
+  const confirm = async () => {
+    console.error("请再次确认本次写入。密码只在本机输入。")
+    const value = await sudo(sdk, cfg.owner, await prompt(cfg.owner, signal), signal, fetcher, 180)
+    const c = sdk.parseSessionTokenClaims(value)
+    ensure(c?.sub === cfg.owner && c.principal_kind === "user" && c.target_kind === "system" &&
+      c.appid === "control-panel" && c.sudo === true && !c.external && !c.restricted &&
+      Number.isSafeInteger(c.exp) && c.exp > Date.now() / 1000 && c.exp <= Date.now() / 1000 + 210,
+    "二次确认返回的管理员身份或有效期不符")
+    return value
+  }
   return {
+    auth, close,
     async run(args, input) {
-      const prefix = ["--zone", cfg.zone, "--endpoint", endpoint, "--session-token-file", file,
-        "--yes", "--non-interactive", "--timeout", "8m"]
+      const prefix = [...flags]
       if (input) {
         const path = join(dir, "install.json")
         await writeFile(path, JSON.stringify(input), { flag: "wx", mode: 0o600 })
         prefix.push("--input", path)
       }
-      return cli([...prefix, ...args])
+      if (identity) return cli([...prefix, "--identity", cfg.owner, ...args])
+      const submit = args[0] === "app" && (args[1] === "publish" || args[1] === "install" && !args.includes("--dry-run"))
+      if (!ordinary || !submit) return cli([...prefix, "--session-token-file", file, ...args])
+      const once = join(dir, "confirmation")
+      await writeFile(once, await confirm(), { flag: "wx", mode: 0o600 })
+      try {
+        return await cli([...prefix, "--session-token-file", once, ...args])
+      } finally {
+        await unlink(once)
+      }
+    },
+    async shareRpc(action, params, cleanup = false) {
+      ensure(!identity && ["list", "create", "revoke"].includes(action) && !(cleanup && action === "create"),
+        "不支持此分享命令或身份")
+      let credential = token
+      if (ordinary && action !== "list") {
+        if (cleanup) {
+          ensure(action === "revoke" && rollback?.id === params.share_id && rollback.content === params.content_id,
+            "未能核对本次分享的撤销范围")
+          credential = rollback.token
+        } else credential = await confirm()
+      }
+      const rpc = new sdk.buckyos.kRPCClient(endpoint + "/kapi/control-panel", credential, null,
+        { fetcher: limited(cleanup ? AbortSignal.timeout(30000) : signal, 30000) })
+      const result = await rpc.call("apps.shelf.share." + action, params)
+      if (ordinary && action === "create" && result?.share?.share_id) {
+        rollback = { id: result.share.share_id, content: params.content_id, token: credential }
+      }
+      return result
     },
     files() {
+      ensure(!identity, "文件分享需要 Control Panel 会话")
       return new sdk.NfspClient({
-        baseUrl: endpoint, sessionToken: () => readFile(file, "utf8"),
-        fetch: (url, init) => fetch(url, {
-          ...init, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(120000)]),
-        }),
+        baseUrl: endpoint, sessionToken: () => readFile(file, "utf8"), fetch: limited(signal, 120000),
       })
     },
   }
