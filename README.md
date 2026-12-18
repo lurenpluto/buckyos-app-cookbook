@@ -43,7 +43,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 | 应用与版本 | 可复用的实践 | 验证边界 |
 |---|---|---|
 | [松间五子棋 0.11.0](apps/gomoku/README.md) | AppService、SQLite、资源邀请、通知、AI 对战、DID Object 和[八个辅助脚本](apps/gomoku/tools.md) | 包含多版 OOD 实验。对象读取成功与指定动作失败分别记录 |
-| [Binder 0.1.14](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复、发布与分享 | 已在 OOD 验证读写、版本冲突和[重新授权清理](tools/test-grant/binder-recovery.md#在真实-ood-验证重新授权)。双设备浏览器待验证 |
+| [Binder 0.1.14 和 0.1.15](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复、发布与分享 | 两版均在 OOD 验证读写和冲突。0.1.15 验证[同桶提交](tools/test-grant/binder.md#单页样例的两种提交方式)，0.1.14 验证[重新授权清理](tools/test-grant/binder-recovery.md#在真实-ood-验证重新授权)。双设备浏览器待验证 |
 
 案例中的原项目命令要到各应用仓库执行。这里只保留可独立使用的工具、合成样本和可复查的资料。应用特定的部署脚本仍由原项目维护。查平台接口时参考 [BuckyOS 开发者文档](https://github.com/buckyos/buckyos/blob/8917dc1bd8f426b03161ef34a3e406ca7f47e992/sdk/zh_CN/README.md)并与目标 SDK 版本核对。
 

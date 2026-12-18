@@ -107,6 +107,11 @@ export async function beginBinderReport(run, folder = ".local/test-grant") {
   }
 }
 
+export function writesPerDocument(items) {
+  requireValid(items === 2 || items === 6)
+  return items === 6 ? 5 : 9
+}
+
 export function binder(play, start = beginBinderReport) {
   let run
   return {
@@ -124,15 +129,27 @@ export function binder(play, start = beginBinderReport) {
     async run(ctx) {
       const record = await start(run)
       const report = { started: new Date().toISOString(), step: "start" }
+      let writes = 0
+      const post = (path, body, cost) => {
+        if (path === "/commit") {
+          report.batchItems ??= body.length
+          requireValid(report.batchItems === body.length)
+        }
+        writes++
+        return ctx.post(path, body, cost)
+      }
       try {
-        await play(ctx, report)
+        await play({ ...ctx, post }, report)
       } catch (error) {
         report.error = code(error)
         throw error
       } finally {
         try {
           report.cleanup = await ctx.cleanup("/release", { run })
-          if (report.step === "verified") requireValid(report.cleanup.removed === 15)
+          if (report.step === "verified") {
+            requireValid(writes === 3 * writesPerDocument(report.batchItems))
+            requireValid(report.cleanup.removed === (report.batchItems === 6 ? 11 : 15))
+          }
         } finally {
           report.ended = new Date().toISOString()
           await record(report)

@@ -7,7 +7,7 @@ import { operate } from "../cli.mjs"
 import { control, requireValid } from "../grant.mjs"
 import { loadSdk, openSession } from "../session.mjs"
 import { binderTransport } from "./binder-bucket.mjs"
-import { beginBinderReport, binder, createDocument, validateBinder } from "./binder.mjs"
+import { beginBinderReport, binder, createDocument, validateBinder, writesPerDocument } from "./binder.mjs"
 
 const cases = ["stop", "lost-response", "sigterm", "expiry"]
 const reasons = { stop: "stopped", "lost-response": "failed", sigterm: "interrupted", expiry: "expired" }
@@ -33,7 +33,7 @@ export async function lifecycleCase(scenario, connection, controller, create, te
     const post = async (path, body, cost) => {
       const result = await ctx.post(path, body, cost)
       if (path === "/commit") {
-        requireValid(result?.length === 2 && result.every(r => Number.isSafeInteger(r.version)))
+        requireValid(result?.length === body.length && result.every(r => Number.isSafeInteger(r.version)))
         commit = body
         report.serverVersion = result[0].version
         if (scenario === "lost-response") {
@@ -46,7 +46,7 @@ export async function lifecycleCase(scenario, connection, controller, create, te
     }
     await create({ ...ctx, post }, report)
     const state = await command("status")
-    requireValid(commit && state.busy && state.attemptedWrites === 9 && state.checks === 1 &&
+    requireValid(commit && state.busy && state.attemptedWrites === writesPerDocument(report.batchItems) && state.checks === 1 &&
       state.remaining === 0 && state.completed === 0 && state.expires === ready.expires &&
       report.serverVersion === report.initialVersion && !ctx.signal.aborted)
     report.step = "waiting"
@@ -76,7 +76,7 @@ export async function lifecycleCase(scenario, connection, controller, create, te
   const expected = reasons[scenario]
   requireValid(receipt?.loggedOut && !receipt.busy && receipt.completed === 0 && receipt.remaining === 0 &&
     receipt.reason === expected && receipt.failure === (injected ? "run" : undefined) &&
-    receipt.attemptedWrites === 9 && receipt.attemptedCleanups === 1 && receipt.reservedModelRequests === 0 &&
+    receipt.attemptedWrites === writesPerDocument(report.batchItems) && receipt.attemptedCleanups === 1 && receipt.reservedModelRequests === 0 &&
     reply?.error === (injected ? "run" : expected) && report?.cleanup?.removed === 6 &&
     report.cleanup.remaining === 0 && report.cleanup.headAbsent &&
     (injected ? report.step === "response_dropped" : report.step === expected && report.lateWriteBlocked))

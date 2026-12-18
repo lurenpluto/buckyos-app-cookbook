@@ -120,12 +120,21 @@ export function binderScope(bucket, ndn, target) {
       return write(client, [put(body.key, body.obj_id, { if_none_match: "*" })])
     }
     if (path === "/commit") {
-      requireValid(Array.isArray(body) && body.length === 2)
-      const [entry, proof] = body
+      requireValid(Array.isArray(body) && (body.length === 2 || body.length === 6))
+      const [entry, proof, ...bindings] = body
       const id = entry.obj_id
       const first = !includes(head)
+      const staged = bindings.map(item => {
+        requireValid(item.op === "put" && item.key === "objects/" + item.obj_id && !includes(item.key) &&
+          item.if_none_match === "*" && item.if_version === undefined && item.if_match === undefined)
+        return { op: "put", ...put(item.key, item.obj_id, { if_none_match: "*" }) }
+      })
+      if (bindings.length) {
+        requireValid(new Set(bindings.map(item => objects.get(item.obj_id))).size === 4 &&
+          bindings.some(item => item.obj_id === id))
+      } else requireValid(includes("objects/" + id))
       requireValid(entry.op === "put" && proof.op === "put" && entry.key === head && proof.obj_id === id &&
-        objects.get(id) === "library" && includes("objects/" + id) &&
+        objects.get(id) === "library" &&
         receipt.test(proof.key) && proof.key === "commits/" + proof.metadata?.submission &&
         proof.if_none_match === "*" && !includes(proof.key) &&
         (first ? entry.if_none_match === "*" && entry.if_version === undefined :
@@ -133,6 +142,7 @@ export function binderScope(bucket, ndn, target) {
       return write(client, [
         { op: "put", ...put(head, id, first ? { if_none_match: "*" } : { if_version: entry.if_version }) },
         { op: "put", ...put(proof.key, id, { if_none_match: "*" }, { submission: proof.metadata.submission }) },
+        ...staged,
       ])
     }
     requireValid(path === "/release" && body.run === run)

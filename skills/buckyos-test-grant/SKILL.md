@@ -30,14 +30,14 @@ description: 为 BuckyOS 应用接入 Cookbook 的 test-grant，运行离线演�
 在受信任的 Binder 仓库根目录使用 `tools/test-grant/examples/binder.mjs` 的绝对路径作为 `TOOL`，参考 Cookbook 中的 `tools/test-grant/binder.md` 和 `examples/binder.json`。核对本地应用清单、部署包摘要、Zone 和安装用户。只读时省略批次。得到写入授权后才用 `node "$TOOL" open --config "$CFG" --minutes 10 --batches 1`，在同一工作目录按上表执行。无需额外服务权限或模型额度。
 
 - 只操作本批随机前缀下的合成文档。两个仓库实例从同一版本编辑同一页。核对初始和成功更新两份回执，过期提交必须因版本条件失败，且不留回执。检查同步协调器保留冲突草稿与远端内容。
-- 核对 `.local/test-grant/binder-<UUID>.json` 与授权回执。成功样例有 27 次写入尝试、一次清理，解除 15 个绑定，前缀为空且入口不存在。失败提交在冲突前也可能已经绑定对象。检查所有预写键，避免误删正式库。共享对象的物理回收要另行确认。
+- 核对 `.local/test-grant/binder-<UUID>.json` 与授权回执。单页冲突样例在 Binder 0.1.15 预期 `batchItems=6`、15 次写入尝试、解除 11 个绑定。0.1.14 为 2 项批次、27 次写入尝试、解除 15 个绑定。两版均应清理一次，前缀为空且入口不存在。逐项核对归属、版本和标记，不能仅按数量解绑。共享对象的物理回收要另行确认。
 - 未确认清理时先按回执文件名的 UUID、时间和服务端日志核对。不要用管理员身份补跑、清空桶或删除其他测试的数据。`documents` 桶拒绝设置过期时间。
 
 ### 验证授权终止与清理
 
 只有明确允许在真实 OOD 写入测试文档并验证中断时，才将 `TOOL` 指向 `tools/test-grant/examples/binder-lifecycle.mjs`，在 Binder 根目录使用同一份配置运行 `node "$TOOL" --run --config "$CFG"`。该入口一次隐藏输入后会直接执行 4 组测试，无需再发 `run`。每组使用独立普通会话、一个随机前缀和一份合成文档，约 1 分钟完成。
 
-- 按 `grantId` 配对回执。主动停止、丢失响应、信号中断和自然到期分别应为 `stopped`、`failed` 且 `failure=run`、`interrupted`、`expired`。每组 `completed=0`，9 次写入尝试，解除 6 个绑定并回读为空，最终注销成功。
+- 按 `grantId` 配对回执。主动停止、丢失响应、信号中断和自然到期分别应为 `stopped`、`failed` 且 `failure=run`、`interrupted`、`expired`。每组 `completed=0`，0.1.15 写入尝试 5 次，0.1.14 写入尝试 9 次。两版均解除 6 个绑定并回读为空，最终注销成功。
 - 除丢失响应外，核对 `lateWriteBlocked` 和截止时间。日志按前缀比对已绑定和已解绑的键，再核对注销顺序。区分本机停止和平台侧撤销，区分可捕获信号和绕过清理的进程退出。
 - 空白业务回执可能表示任务仍在执行，先核对进程和控制入口。进程已退出时不要按前缀盲删或自动重跑。真实用户桶的清理需要先确认授权和键归属。
 

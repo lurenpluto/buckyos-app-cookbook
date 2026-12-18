@@ -86,6 +86,59 @@ function commit(id, base, submission = randomUUID()) {
   ]
 }
 
+async function atomicSave(post, label, base) {
+  const bindings = []
+  for (const kind of ["page", "section", "notebook", "library"]) {
+    const [id, text] = ndn.buildNamedObjectByJson("jobj", { format: "binder", version: 1, kind, data: label })
+    await post("/register", { id, text }, 0)
+    bindings.push({ op: "put", key: "objects/" + id, obj_id: id, if_none_match: "*" })
+  }
+  return [...commit(bindings.at(-1).obj_id, base), ...bindings]
+}
+
+test("Binder rejects malformed or out-of-scope document batches before writing", async () => {
+  const { send, rows } = fixture()
+  await send("/inspect")
+  const save = await atomicSave(send, "test")
+  for (const change of [
+    ops => ops.pop(),
+    ops => ops[2].key = "../objects/" + ops[2].obj_id,
+    ops => ops[2].op = "delete",
+    ops => ops[2].if_none_match = undefined,
+    ops => ops[2].if_version = 1,
+    ops => ops[2] = ops[3],
+    ops => ops[5] = { ...ops[5], obj_id: "jobj:" + "0".repeat(64), key: "objects/jobj:" + "0".repeat(64) },
+    ops => ops[0].obj_id = ops[1].obj_id = ops[2].obj_id,
+  ]) {
+    const altered = structuredClone(save)
+    change(altered)
+    await assert.rejects(send("/commit", altered), /Invalid grant/)
+    assert.equal(rows.size, 1)
+  }
+})
+
+test("Binder atomic conflict attempts 15 writes and clears only the 11 successful bindings", async () => {
+  const { send, rows, key } = fixture()
+  let saved
+  const job = binder(async ({ post }, report) => {
+    const [base] = await post("/commit", await atomicSave(post, "first"), 0)
+    await post("/commit", await atomicSave(post, "winner", base.version), 0)
+    const stale = await atomicSave(post, "stale", base.version)
+    await assert.rejects(post("/commit", stale, 0), { code: "precondition_failed" })
+    for (const op of stale.slice(1)) assert.equal(rows.has(key(op.key)), false)
+    report.step = "verified"
+  }, async () => async report => { saved = report })
+  const session = { async refresh() {}, request: (path, { body }) => send(path, body) }
+  const grant = createGrant({ minutes: 1, batches: 1 }, job, session, new AbortController().signal)
+  try {
+    assert.equal((await grant.dispatch("run")).ok, true)
+    assert.equal(grant.status().attemptedWrites, 15)
+    assert.equal(saved.batchItems, 6)
+    assert.deepEqual(saved.cleanup, { removed: 11, remaining: 0, headAbsent: true })
+    assert.deepEqual([...rows.keys()], [head])
+  } finally { grant.stop("test") }
+})
+
 test("Binder binds one batch to a local manifest, application and installed package", () => {
   const { appDid, task } = config
   const manifest = { name: "binder", did: appDid, version: task.version }
@@ -207,8 +260,8 @@ test("Binder runs bounded cleanup on a lost write response, stop, or cleanup fai
   }
 })
 
-for (const scenario of ["stop", "lost-response", "sigterm", "expiry"]) {
-  test("Binder · " + scenario + " cleans one committed document before logout", { timeout: 5000 }, async t => {
+for (const atomic of [true, false]) for (const scenario of ["stop", "lost-response", "sigterm", "expiry"]) {
+  test("Binder " + (atomic ? "atomic" : "legacy") + " · " + scenario + " cleans one committed document before logout", { timeout: 5000 }, async t => {
     const folder = await mkdtemp(join(tmpdir(), "binder-life-"))
     const controller = new AbortController()
     t.after(async () => {
@@ -235,6 +288,11 @@ for (const scenario of ["stop", "lost-response", "sigterm", "expiry"]) {
     let report
     async function create({ post }, record) {
       report = record
+      if (atomic) {
+        const [entry] = await post("/commit", await atomicSave(post, "initial"), 0)
+        record.initialVersion = entry.version
+        return
+      }
       for (const name of ["page", "section", "notebook"]) await write(name, post)
       const root = await write("library", post)
       const result = await post("/commit", commit(root), 0)
@@ -250,7 +308,7 @@ for (const scenario of ["stop", "lost-response", "sigterm", "expiry"]) {
       t.after(() => clearInterval(tick))
     }
     const result = await lifecycleCase(scenario, { login: async () => {}, session }, controller, create, () => controller.abort(), folder)
-    assert.equal(calls, 9)
+    assert.equal(calls, atomic ? 5 : 9)
     assert.equal(rotations, 1)
     assert.equal(closed, true)
     assert.equal(result.removed, 6)
@@ -266,7 +324,7 @@ for (const scenario of ["stop", "lost-response", "sigterm", "expiry"]) {
   })
 }
 
-for (const fault of ["none", "create-logout", "inspect-logout", "inspect-conflict", "apply-missing", "apply-logout"]) {
+for (const fault of ["none", "atomic", "create-logout", "inspect-logout", "inspect-conflict", "apply-missing", "apply-logout"]) {
   test("Binder 恢复实测 · " + fault, { timeout: 5000 }, async t => {
     const dir = await mkdtemp(join(tmpdir(), "binder-probe-"))
     t.after(() => rm(dir, { recursive: true, force: true }))
@@ -317,12 +375,18 @@ for (const fault of ["none", "create-logout", "inspect-logout", "inspect-conflic
       }
     }
     const create = async ({ post }, report) => {
+      if (fault === "atomic") {
+        const [entry] = await post("/commit", await atomicSave(post, "initial"), 0)
+        report.initialVersion = entry.version
+        return
+      }
       for (const kind of ["page", "section", "notebook"]) await write(kind, post)
       const [entry] = await post("/commit", commit(await write("library", post)), 0)
       report.initialVersion = entry.version
     }
     const task = recoveryProbe(connect, new AbortController(), create, dir)
-    if (fault === "none") {
+    const success = fault === "none" || fault === "atomic"
+    if (success) {
       const result = await task
       assert.equal(result.stage, "verified")
       assert.equal(result.replayLocal, true)
@@ -337,8 +401,8 @@ for (const fault of ["none", "create-logout", "inspect-logout", "inspect-conflic
     }
     const steps = fault.startsWith("create") ? ["create"] : fault.startsWith("inspect") ? ["create", "inspect"] : ["create", "inspect", "apply"]
     assert.deepEqual(events, steps.flatMap(name => ["login-" + name, "logout-" + name]))
-    assert.equal((await pendingJournals(dir)).length, Number(fault !== "none"))
-    assert.equal(deletes, Number(["none", "apply-logout"].includes(fault)))
+    assert.equal((await pendingJournals(dir)).length, Number(!success))
+    assert.equal(deletes, Number(success || fault === "apply-logout"))
     assert.equal(rows.size, deletes ? 1 : fault === "apply-missing" ? 6 : 7)
     assert.deepEqual(rows.get(head), { key: head, version: 50 })
   })

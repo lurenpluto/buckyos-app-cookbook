@@ -8,7 +8,7 @@ import { loadSdk, openSession } from "../session.mjs"
 import { binderTransport } from "./binder-bucket.mjs"
 import { pendingJournals } from "./binder-journal.mjs"
 import { recover } from "./binder-recover.mjs"
-import { beginBinderReport, binder, createDocument, validateBinder } from "./binder.mjs"
+import { beginBinderReport, binder, createDocument, validateBinder, writesPerDocument } from "./binder.mjs"
 
 const plan = Object.freeze({ command: "open", minutes: 1, batches: 1 })
 const usage = "binder-recovery-probe.mjs --run --config FILE.json"
@@ -16,7 +16,7 @@ const usage = "binder-recovery-probe.mjs --run --config FILE.json"
 export async function recoveryProbe(connect, controller, create, dir = ".local/test-grant", output = () => {}) {
   const { signal } = controller
   const result = { started: new Date().toISOString() }
-  let run, opening, reply, receipt, armed = false, blocked = false
+  let run, opening, reply, receipt, expectedWrites, armed = false, blocked = false
   const stage = name => {
     result.stage = name
     output({ stage: name, run })
@@ -27,6 +27,7 @@ export async function recoveryProbe(connect, controller, create, dir = ".local/t
     report.grantId = opening.id
     report.scenario = "recovery-probe"
     await create(ctx, report)
+    expectedWrites = writesPerDocument(report.batchItems)
     ctx.signal.throwIfAborted()
     requireValid(Number.isSafeInteger(report.initialVersion) && report.initialVersion > 0)
     report.step = "simulate_cleanup_failure"
@@ -55,7 +56,7 @@ export async function recoveryProbe(connect, controller, create, dir = ".local/t
     }
     const saved = await readJson(join(dir, opening.id + ".json"))
     requireValid(blocked && (await reply)?.error === "cleanup" && saved.failure === "cleanup" &&
-      saved.loggedOut === true && saved.reason === "failed" && saved.attemptedWrites === 9 &&
+      saved.loggedOut === true && saved.reason === "failed" && saved.attemptedWrites === expectedWrites &&
       saved.attemptedCleanups === 1 && saved.completed === 0 && saved.reservedModelRequests === 0)
     requireValid(await lstat(join(dir, opening.id + ".sock")).then(() => false, e => e.code === "ENOENT"))
     result.original = { grantId: opening.id, ended: saved.ended, loggedOut: true, injected: saved.failure }
