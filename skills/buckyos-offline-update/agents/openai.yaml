@@ -1,0 +1,4 @@
+interface:
+  display_name: "BuckyOS 离线更新"
+  short_description: "为静态网页应用接入离线资源缓存、保存保护和安全更新，并验证升级与回滚"
+  default_prompt: "使用 $buckyos-offline-update 为当前应用接入离线更新，先验证保存、推迟、资源损坏和多窗口场景。"

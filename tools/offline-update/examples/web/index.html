@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>离线草稿 · 更新演示</title>
+  <style>
+    body { max-width: 38rem; margin: 8vh auto; padding: 1rem; font: 1rem/1.6 system-ui; color: #233e37; background: #f8f7ef }
+    textarea, button { font: inherit; color: inherit; border: 1px solid #aac1b5; border-radius: .45rem; padding: .55rem .9rem }
+    textarea { width: 100%; box-sizing: border-box; display: block; margin: .8rem 0 }
+    button { background: white; cursor: pointer }
+    #apply { background: #205548; color: white }
+    button:disabled { opacity: .55 }
+  </style>
+  <main>
+    <h1>离线草稿 · 1.0.0</h1>
+    <label>示例只在本机保存，请使用合成内容。<textarea rows="6" id="draft"></textarea></label>
+    <label><input type="checkbox" id="conflict"> 模拟保存冲突</label>
+    <p role="status" id="status">正在注册离线资源…</p>
+    <button id="check" disabled>检查更新</button>
+    <button id="apply" hidden>保存并更新</button>
+    <button id="later" hidden>稍后</button>
+  </main>
+  <script type="module" src="./main.js"></script>
+</html>

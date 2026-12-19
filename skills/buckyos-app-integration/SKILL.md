@@ -15,6 +15,8 @@ description: 为 BuckyOS 第三方应用接入或排查 AppService 身份、跨 
 
 ## 按任务选路径
 
+静态应用需要离线启动或保护草稿后再更新时，先区分网关版本、浏览器控制器和数据回执。若有 Cookbook，查 `buckyos-offline-update` 手册和 `tools/offline-update/cli.mjs`，在最终静态目录做 `check` 后再打包。
+
 | 需要完成 | 优先做什么 | 最小反例 |
 |---|---|---|
 | 邀请好友操作资源 | 由持有资源的服务调用 `resource.share.issue` 申请邀请，验证回调密钥、资源和邀请绑定。按业务在 `commit` 确认参与者，`resume` 复核资格。每次读写都校验会话目标和资源权限 | 持有 A 的链接不能修改 B，撤销后的旧连接不能写入 |

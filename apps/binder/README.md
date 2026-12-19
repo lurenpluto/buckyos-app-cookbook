@@ -35,6 +35,22 @@ node --experimental-strip-types --test tests/sync.test.ts tests/recovery.test.ts
 
 [重新授权实测](../../tools/test-grant/binder-recovery.md#在真实-ood-验证重新授权)在真实 OOD 模拟首次清理失败。原会话注销后，新的只读核对会话确认 6 个绑定，再由独立会话重查并解除。重复执行仅读取本机摘要。
 
+## 离线更新与另一台设备读取
+
+2026-12-19，Binder 0.1.16，WebSDK 0.7.233。用户升级 OOD 后，在另一台电脑打开应用，稍等后看到了预期笔记。这里按层记录可复核的证据，全程不读取用户正文。
+
+| 核对位置 | 观察结果 | 能支持的判断 |
+|---|---|---|
+| 安装与网关 | 第 16 代部署的包摘要和 AppDoc 与本地构建相符。15 个安装文件逐字节匹配 | 对应版本的静态应用已部署 |
+| 浏览器请求与独立复核 | 网关记录有新版入口脚本、Worker 和 12 个预缓存路径。随后独立请求 `sw.js` 与这 12 项，13 项均返回 HTTP 200 且字节摘要匹配 | 静态资源可取。无法从网关确认浏览器是否已完成接管 |
+| 业务读取 | 安装后约 6 分钟内，记录到 51 个不同文档对象的 GET，首末请求相隔 40.686 秒，相邻请求间隔中位数 788 毫秒，之后还出现图片读取 | 与用户观察到的延迟相符。网关缺少逐条响应结果，无法确认每个对象的内容或将全部请求归为同一台设备 |
+
+窗口内未发现明确关联 Binder 的错误或新增业务写入。这里的间隔是请求到达时间差，不能用来代替单个请求耗时、页面可用时间或数据完整性校验。没有覆盖新版浏览器 `ndm.putObject` 的真实写入、双端并发修改或冲突恢复。
+
+复查时先将包、AppDoc 和安装目录与构建结果比对。独立核对静态资源时将探测时间与用户访问分开。再按应用主机和时段筛选网关请求，只保留类别、去重计数和时间差。Binder 的 `src/storage/native.ts` 读取入口后由 `src/storage/graph.ts` 逐个等待多个子对象。后续可先对合成库记录入口、对象读取、解码和首屏耗时，再比较有限并发的效果。
+
+Binder 的构建、Worker 和更新栏分别在 `scripts/offline.mjs`、`scripts/service-worker.js`、`src/app/update.ts`。本节记录该应用自己的实现。[通用离线更新工具](../../tools/offline-update/README.md)已单独完成合成站点的浏览器验证。平台协调更新见 [BuckyOS #882](https://github.com/buckyos/buckyos/issues/882)，HTTP 缓存见 [#780](https://github.com/buckyos/buckyos/issues/780)。
+
 ## 交付时容易混淆的命令
 
 [部署脚本](https://github.com/lurenpluto/binder/blob/0095e196a35faf02a21484495a743aa9ecbc4c9d/scripts/deploy-ood.mjs)绑定应用身份和环境。下列参数均属于 Binder 的 `node scripts/deploy-ood.mjs`，请先检查目标，按授权选择单项运行。
