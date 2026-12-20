@@ -27,6 +27,10 @@ description: 为 BuckyOS 应用接入 Cookbook 的 test-grant，运行离线演�
 
 ## Binder 文档验证
 
+验证 KEvent、断流补读或版本探测时，用 Cookbook 的 `tools/bucket-sync/examples/binder-ood.mjs`。在 Binder 根目录传 `--check` 只做本机预检。传 `--run` 会开两个普通会话并立即执行一批合成写入、冲突和清理，需单独的业务写入授权，无需再次执行控制命令。查看 `.local/test-grant/bucket-sync-*.json` 与两次注销结果。只测文档读写和冲突时按下节原有的单会话流程。
+
+### 单会话文档读写
+
 在受信任的 Binder 仓库根目录使用 `tools/test-grant/examples/binder.mjs` 的绝对路径作为 `TOOL`，参考 Cookbook 中的 `tools/test-grant/binder.md` 和 `examples/binder.json`。核对本地应用清单、部署包摘要、Zone 和安装用户。只读时省略批次。得到写入授权后才用 `node "$TOOL" open --config "$CFG" --minutes 10 --batches 1`，在同一工作目录按上表执行。无需额外服务权限或模型额度。
 
 - 只操作本批随机前缀下的合成文档。两个仓库实例从同一版本编辑同一页。核对初始和成功更新两份回执，过期提交必须因版本条件失败，且不留回执。检查同步协调器保留冲突草稿与远端内容。

@@ -21,7 +21,7 @@ export function createBucketSync({
         ? spec.validate === undefined && spec.merge === undefined
         : !spec.observeOnly && typeof spec.validate === "function" && typeof spec.merge === "function" &&
           versioned(spec.maxBytes ?? 65536)), "config")
-    check(spec.probe === undefined || typeof spec.probe === "boolean", "config")
+    check([undefined, true, false, "head", "range", "rpc"].includes(spec.probe), "config")
     keys.add(spec.key)
     return { ...spec }
   })
@@ -30,7 +30,8 @@ export function createBucketSync({
     connect = webSession(sdk)
   }
   check(typeof connect === "function", "config")
-  const stats = { reads: 0, attempts: 0, writes: 0, conflicts: 0, rounds: 0 }
+  const stats = { reads: 0, httpHeads: 0, rpcHeads: 0, ranges: 0, fallbacks: 0,
+    attempts: 0, writes: 0, conflicts: 0, rounds: 0 }
   const controller = new AbortController()
   const { signal } = controller
   const groups = new Map()

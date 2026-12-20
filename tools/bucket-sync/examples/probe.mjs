@@ -8,7 +8,7 @@ export async function probeBucketSync(browser, sdkDirectory) {
   const key = "journey/stars.json"
   const fixtures = new Set(["index.mjs", "record.mjs", "websdk.mjs", "events.mjs", "examples/stars.mjs"])
   const contexts = [], writes = []
-  let doc, version = 0, probes = 0
+  let doc, version = 0, probes = 0, heads = 0, rpcHeads = 0
 
   async function device() {
     const context = await browser.newContext({ serviceWorkers: "block" })
@@ -28,9 +28,23 @@ export async function probeBucketSync(browser, sdkDirectory) {
         session_token: "synthetic",
         identity: { kind: "account", restricted: false, did: "did:test:alice", zone_host: "zone.test", user_id: "alice" },
       } })
+      if (path === "kapi/nfs-server") {
+        const { method, params, sys } = req.postDataJSON()
+        assert.equal(req.method(), "POST")
+        assert.equal(sys[1], "synthetic")
+        assert.equal(method, "bucket.head")
+        assert.deepEqual(params, { bucket_id: id, key })
+        rpcHeads++
+        return route.fulfill({ json: { result: { binding: { bucket_id: id, key, version, is_current: true } } } })
+      }
       if (path !== "bucket/v1/" + id + "/" + key) return route.abort()
       const headers = req.headers()
       assert.equal(headers.authorization, "Bearer synthetic")
+      if (req.method() === "HEAD") {
+        assert.equal(headers.range, undefined)
+        heads++
+        return route.fulfill({ status: doc ? 200 : 404, headers: { "x-bucky-version": String(version) } })
+      }
       if (req.method() === "GET") {
         if (!doc) return route.fulfill({ status: 404, json: { error: "no_such_key" } })
         if (headers.range) {
@@ -76,10 +90,10 @@ export async function probeBucketSync(browser, sdkDirectory) {
       const sync = createBucketSync({
         appId: "puzzle.example.bns.did", bucketName: "saves", records: [stars], connect, autoSave: false,
       })
-      window.observe = async () => {
+      window.observe = async probe => {
         const before = JSON.stringify(localStorage)
         const observer = createBucketSync({
-          appId: "puzzle.example.bns.did", bucketName: "saves", records: [{ key: stars.key, observeOnly: true }], connect,
+          appId: "puzzle.example.bns.did", bucketName: "saves", records: [{ key: stars.key, observeOnly: true, probe }], connect,
         })
         await observer.start()
         const result = observer.view(stars.key)
@@ -129,9 +143,14 @@ export async function probeBucketSync(browser, sdkDirectory) {
     assert.deepEqual(writes, ["*", "1", "*"])
     await Promise.all([a, b].map(page => page.evaluate(() => sync.stop())))
     assert.deepEqual(await a.evaluate(() => observe()), { status: "observed", version: 3, unchanged: true })
+    assert.equal(heads, 1)
+    assert.equal(probes, 0)
+    assert.deepEqual(await a.evaluate(() => observe("range")), { status: "observed", version: 3, unchanged: true })
     assert.equal(probes, 1)
+    assert.deepEqual(await a.evaluate(() => observe("rpc")), { status: "observed", version: 3, unchanged: true })
+    assert.equal(rpcHeads, 1)
     assert.equal(writes.length, 3)
-    return { devices: 2, hints: burst.hints, checks: burst.checks, writes, restored: version, probes }
+    return { devices: 2, hints: burst.hints, checks: burst.checks, writes, restored: version, heads, ranges: probes, rpcHeads }
   } finally {
     await Promise.all(contexts.map(context => context.close()))
   }

@@ -1,6 +1,6 @@
 # Binder 文档读写与版本冲突
 
-[限时授权](README.md) · [Binder 案例](../../apps/binder/README.md) · [测试流程](examples/binder.mjs) · [桶适配器](examples/binder-bucket.mjs) · [离线回归](../../tests/test-grant-binder.test.mjs) · [进程退出后恢复](binder-recovery.md)
+[限时授权](README.md) · [Binder 案例](../../apps/binder/README.md) · [测试流程](examples/binder.mjs) · [桶适配器](examples/binder-bucket.mjs) · [离线回归](../../tests/test-grant-binder.test.mjs) · [进程退出后恢复](binder-recovery.md) · [双会话 KEvent 与版本探测](../bucket-sync/binder.md)
 
 同一个授权工具可以运行两类测试。五子棋通过应用 HTTPS 接口开局、落子和结束对局。Binder 是静态应用，直接用 WebSDK、对象注册接口和用户的 `documents` 桶。两者共用普通应用会话、部署校验、轮换、控制命令、批次扣减、中断、清理时限与注销。应用各自负责业务断言和清理范围。
 

@@ -14,7 +14,7 @@ function equal(a, b) {
     keys.every(k => Object.hasOwn(b, k) && equal(a[k], b[k]))
 }
 
-function observer(key, { current, stats, verify }) {
+function observer({ key, probe }, { current, stats, verify }) {
   let status = "pending", version = null
   const view = () => ({ status, version })
   return {
@@ -22,7 +22,7 @@ function observer(key, { current, stats, verify }) {
     confirmed: other => status === "observed" && version === other,
     async run(session) {
       try {
-        const remote = await readObject(session, key, { observeOnly: true }, stats)
+        const remote = await readObject(session, key, { observeOnly: true, probe }, stats)
         current()
         if (remote) {
           check(remote.version >= (version ?? 0), "rollback")
@@ -41,7 +41,7 @@ function observer(key, { current, stats, verify }) {
 }
 
 export function record(spec, env) {
-  if (spec.observeOnly) return observer(spec.key, env)
+  if (spec.observeOnly) return observer(spec, env)
   const { key, maxBytes = 65536 } = spec
   const { current, scope, storage, locks, stats } = env
   const name = "bucket-sync:" + JSON.stringify([scope, key])
@@ -142,7 +142,7 @@ export function record(spec, env) {
       if (restore) check(status === "missing" && equal(restore, before), "changed")
       const known = spec.probe && !before.draft && !restore && before.floor === before.version
         ? before.version : null
-      const remote = await readObject(session, key, { limit: maxBytes, known }, stats)
+      const remote = await readObject(session, key, { limit: maxBytes, known, probe: spec.probe }, stats)
       current()
       if (restore) check(!remote, "changed")
       if (remote?.unchanged) {

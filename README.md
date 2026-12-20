@@ -41,7 +41,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 | 要做的事 | 建议入口 |
 |---|---|
 | 判断哪些数据只存本机、哪些随账号同步、哪些能给别人看 | [存储与同步教程](recipes/zone-data-sync.md) · [WebSDK 写法](skills/buckyos-zone-storage/references/buckets.md) · [数据清单和验收表](templates/storage.md) |
-| 给个人存档接入条件写、KEvent 补读和删除保护 | [用户桶同步工具](tools/bucket-sync/README.md) · [离线示例](tools/bucket-sync/examples/demo.mjs) · [浏览器复测](tools/bucket-sync/README.md#浏览器复测) |
+| 给个人存档接入条件写、KEvent 补读和删除保护 | [用户桶同步工具](tools/bucket-sync/README.md) · [Binder 实测工具](tools/bucket-sync/binder.md) · [离线示例](tools/bucket-sync/examples/demo.mjs) · [浏览器复测](tools/bucket-sync/README.md#浏览器复测) |
 | 选择静态网页或脚本应用，设计用户数据与跨区权限 | [邀请好友批注文档](recipes/data-and-invitations.md) |
 | 选择 AICC、xLLM 或 Jarvis，验证模型、工具和会话 | [设计一轮 AI 对照](recipes/ai-testing.md) |
 | 分批执行受限的后台测试 | [通用限时授权工具](tools/test-grant/README.md) · [五子棋的授权、执行和注销流程](apps/gomoku/tools.md#限时自动化怎么用) · [Binder 文档读写、冲突和清理](tools/test-grant/binder.md) · [崩溃恢复](tools/test-grant/binder-recovery.md) |

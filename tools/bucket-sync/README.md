@@ -1,6 +1,6 @@
 # bucket-sync · BuckyOS 用户桶同步
 
-[返回 Cookbook](../../README.md) · [存储与同步设计](../../recipes/zone-data-sync.md) · [月亮面包房](../../apps/moon-bakery/README.md) · [开发 SKILL](../../skills/buckyos-bucket-sync/SKILL.md)
+[返回 Cookbook](../../README.md) · [存储与同步设计](../../recipes/zone-data-sync.md) · [月亮面包房](../../apps/moon-bakery/README.md) · [开发 SKILL](../../skills/buckyos-bucket-sync/SKILL.md) · [Binder 验证工具](binder.md)
 
 用于同一 Zone 同一用户的多设备同步。每个实例固定一个应用、一个用户桶和一组已知的 key。一个桶共用一条 KEvent 订阅。**事件只提示去哪里补读，实际内容和版本取自桶响应。**
 
@@ -16,7 +16,7 @@
 
 ```bash
 npm run bucket-sync
-node --test tests/bucket-sync.test.mjs tests/bucket-sync-events.test.mjs
+node --test tests/bucket-sync*.test.mjs
 ```
 
 [演示](examples/demo.mjs)中，两台设备各自保存一关。并发首写发生一次条件冲突，重新合并后，第三台空设备读回 `grove=2` 和 `harbor=3`。模拟远端删除，确认没有自动回填，再模拟用户确认恢复，另一端读回 v3。演示的[内存桶和设备](examples/memory.mjs)只供离线测试。
@@ -88,9 +88,26 @@ const observer = createBucketSync({
 await observer.start()
 ```
 
-该记录仅请求 `bytes=0-0`，核对 206 或 200 的 `x-bucky-version` 后取消正文。它没有 `save` 或 `restore`，不读写本机私档。最后一次成功观察的版本只在本次实例内保留。遇到 `missing` 或 `rollback` 时该值是旧版本。应用应将 `observed` 与自己已应用的基准比较，再调用原有加载流程。入口不是可按字节读取的绑定时，先确认目标服务是否支持这种探测。
+默认网页适配器用 HTTP HEAD 核对 `x-bucky-version`。它没有 `save` 或 `restore`，不读写本机私档。最后一次成功观察的版本只在本次实例内保留。遇到 `missing` 或 `rollback` 时该值是旧版本。应用应将 `observed` 与自己已应用的基准比较，再调用原有加载流程。已有可调用的桶管理 RPC 时，也可指定 `probe: "rpc"` 读取绑定版本。
 
 复测 [Binder 用户桶观察](../../apps/binder/README.md#binder-用户桶观察实测)时，选择随机测试前缀下的合成笔记入口，只配置观察记录。让另一个会话按 Binder 原流程提交，核对通知次数、入口读取版本、完整根对象和依赖是否匹配。再测断线补读、并发编辑、删除与旧草稿。保留原来的同桶批次与冲突回执。观察到新版本只证明入口变了，不能证明整篇文档已经更新。
+
+### 选择版本探测方式
+
+`observeOnly: true` 默认开启探测。普通 JSON 默认或指定 `probe: false` 都直接完整读取。旧的观察记录若指定了 `probe: false`，继续使用 Range。JSON 设置 `probe: true` 后只在本机已有干净基准时探测。新设备、待提交草稿、冲突重算和显式恢复均按完整读取规则处理。
+
+| 单条记录的 `probe` | 用途 |
+|---|---|
+| `true` 或观察记录省略 | 优先同源 HTTP HEAD。适配器未提供 `headObject`，或者服务明确返回 405、501 时，改用 Range |
+| `"head"` | 要求 HTTP HEAD。服务不支持时报告 `unsupported` |
+| `"range"` | 显式发送 `Range: bytes=0-0`。适合对照旧行为，部分对象会返回完整正文 |
+| `"rpc"` | 调用 SDK `client.head(bucketId, key)`。核对 `binding` 的桶、键、当前绑定标记、删除标记及版本。需有 RPC 能力和权限 |
+
+HTTP HEAD 404 没有可读错误正文，即使选了 `"head"` 也要再用一次带 Range 的 GET 确认。普通 404、身份拒绝、网络错误、缺少有效版本头都不能当作记录缺失。遇到 401 或 403 停止实例。遇到连接故障或格式错误时保留原件。
+
+JSON 版本相同可复用基准。HEAD、RPC 或 206 探测到更新时，需要重新完整 GET。完整读取期间远端又更新就采用更高版本，低于探测值时暂停并报告 `rollback`。若 Range 请求直接得到 200，按完整响应校验，避免额外 GET。
+
+在同级 Binder 仓库中，可用 [Binder 验证工具](binder.md)检查包与网关是否匹配。实测时选择一种探测方式，通过两个普通应用会话验证事件、断流和版本冲突。
 
 ## 如何处理异常
 
@@ -101,6 +118,7 @@ await observer.start()
 | `empty`、`dirty`、`synced` | 当前为空、本机待提交、与本轮桶结果一致。检查版本和草稿标志 |
 | `changed`、`conflict`、`busy` | 本机或恢复条件改变、应用无法合并、连续四轮条件冲突。保留编辑，重新检查或让用户选择 |
 | `unconfirmed` | PUT 响应丢失或回执不匹配。下轮先读回。首次创建结果未知又读到缺失时要求显式确认 |
+| `unsupported` | 缺少指定的探测能力。核对会话适配器或服务实现，选择实际支持的方式 |
 | `invalid`、`size`、`local`、`locks` | 格式或响应异常、超限、本机存储错误、缺少跨标签页锁。保留原件，修正后重试 |
 | `missing`、`rollback` | 记录消失或版本降低。停止自动写回。回退需要核查环境和备份，不提供强制覆盖 |
 
@@ -120,12 +138,12 @@ if (missing?.restore && window.confirm("远端记录已消失，确认用这份�
 
 ## 身份、事件与诊断
 
-默认适配器每轮开始和提交前用同源 `POST /sso_refresh` 确认非受限本区账号。在采用新读到的版本或依据回执确认写入前会复核身份，因此一次同步可能有多次会话请求。令牌由当前 SDK 客户端在内存中使用，桶和事件请求不附带 Cookie，禁止重定向和缓存。适配其他部署时可传入可信的 `connect({ appId, bucketName, signal })`，返回 `{ identity, bucketId, client, openEvents? }`。身份与客户端必须来自同一会话，客户端实现 `fetchObject` 和 `putBytes`。可对照 [WebSDK 适配器](websdk.mjs)和[离线替身](examples/memory.mjs)。
+默认适配器每轮开始和提交前用同源 `POST /sso_refresh` 确认非受限本区账号。在采用新读到的版本或依据回执确认写入前会复核身份，因此一次同步可能有多次会话请求。令牌由当前 SDK 客户端在内存中使用，桶和事件请求不附带 Cookie，禁止重定向和缓存。适配其他部署时可传入可信的 `connect({ appId, bucketName, signal })`，返回 `{ identity, bucketId, client, headObject?, openEvents? }`。身份与客户端必须来自同一会话，JSON 同步客户端实现 `fetchObject` 和 `putBytes`。可选的 `headObject(bucketId, key)` 发送同会话的 HEAD 并返回原始 Response。`"rpc"` 需要 `client.head`，返回 SDK 的 `{ binding, availability }`。可对照 [WebSDK 适配器](websdk.mjs)和[离线替身](examples/memory.mjs)。
 
 - 只订阅当前用户桶的精确主题。核对事件主题、桶 ID、对象类型、事件种类和已登记的 key。事件触发的检查只读，事件正文不会写入存档。已确认的同版本创建通知可忽略，删除和过期仍需检查。相关权限问题见 [BuckyOS #897](https://github.com/buckyos/buckyos/issues/897)。
 - 聚合窗口 150 ms，连续检查至少间隔 1.2 秒，检查中到达的键合并到下一轮。启动等 ACK 最多 250 ms，迟到再补读，6 秒未建立就关闭。断流从 3 秒起指数退避，最高 60 秒。前台每 60 秒核对，联网、标签页修改和回前台也会触发。事件服务不可用时仍可手动同步。
 - 全局 `ready` 表示本轮没有需要处理的记录异常，仍可能有 `dirty` 草稿。`attention` 表示至少一条记录需要检查。
-- `sync.diagnostics()` 和 `onChange` 摘要只含状态、次数、末轮原因与耗时、按声明顺序排列的记录状态和版本。用 `events.hints` 对照 `events.checks`，用 `reads`、`attempts`、`writes`、`conflicts` 区分读取、写入尝试、有效回执和条件冲突。只有另一端回读并验证内容才证明双端一致。不要导出视图、完整存储、会话或原始事件。
+- `sync.diagnostics()` 和 `onChange` 摘要只含状态、次数、末轮原因与耗时、按声明顺序排列的记录状态和版本。用 `events.hints` 对照 `events.checks`，用 `reads`、`attempts`、`writes`、`conflicts` 区分读取、写入尝试、有效回执和条件冲突。`reads` 计入实际发出的探测、确认和完整读取请求。`httpHeads`、`rpcHeads`、`ranges` 和 `fallbacks` 分别计数 HTTP HEAD、SDK 绑定查询、Range 请求和 HEAD 后追加的 Range 核对。只有另一端回读并验证内容才证明双端一致。不要导出视图、完整存储、会话或原始事件。
 
 ## 浏览器复测
 
@@ -143,4 +161,4 @@ try {
 }
 ```
 
-本轮用 Chromium 159 与 WebSDK 0.7.233 验证了 3 条提示合并成 1 次检查，首写、更新、删除后确认恢复的写条件依次为 `*`、版本 1、`*`，另一端读回 v3。只观察模式另发 1 次单字节读取，拿到 v3，本机存储和桶写入次数均未变化。另在 [Binder 0.2.0 真实 OOD](../../apps/binder/README.md#binder-用户桶观察实测) 验证了只观察模式。对象桶可能对范围请求返回完整正文。通用 JSON 写入模式仍待实机验证。
+本轮用 Chromium 159 与 WebSDK 0.7.233 验证了 3 条提示合并成 1 次检查，首写、更新、删除后确认恢复的写条件依次为 `*`、版本 1、`*`，另一端读回 v3。只观察模式分别用默认 HEAD、显式 Range 和 RPC 各发一次请求，均读到 v3，本机存储和桶写入次数不变。[Binder 0.2.0 实机对照](binder.md#实机对照)中，三种方式都用普通会话读到了正确的入口版本。HEAD 在入口缺失时增加一次确认请求，RPC 需检查 HTTP 200 内的业务结果。三种方式的[隔离 NFS 对照](binder.md#本轮证据)中，对象桶对范围请求返回了完整正文。通用 JSON 写入模式仍待实机验证。
