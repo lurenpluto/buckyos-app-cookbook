@@ -10,6 +10,7 @@
     "ai-usage": "node tools/ai-usage/cli.mjs",
     "pikg-delivery": "node tools/pikg-delivery/cli.mjs",
     "test-grant": "node tools/test-grant/cli.mjs",
-    "offline-update": "node tools/offline-update/cli.mjs"
+    "offline-update": "node tools/offline-update/cli.mjs",
+    "bucket-sync": "node tools/bucket-sync/examples/demo.mjs"
   }
 }

@@ -1,0 +1,4 @@
+interface:
+  display_name: "BuckyOS 用户桶同步"
+  short_description: "接入用户桶条件同步与 KEvent 补读，验证换号、离线冲突和删除恢复"
+  default_prompt: "使用 $buckyos-bucket-sync 为当前应用接入个人记录同步，先离线验证双端收敛、换号、断线和删除保护。"

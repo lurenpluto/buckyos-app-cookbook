@@ -18,6 +18,10 @@ node --test
 
 第一份样例只有一个决策，实际包含两次模型请求和一次工具调用，合计 50 Token。第二份同样上报 50 Token，但三次请求只有两份用量回执，工具会标明总量未知。参见[输入格式、示例和报告口径](tools/ai-usage/README.md)。
 
+## 让两台设备同步一份存档
+
+运行 `npm run bucket-sync`，观察并发首写、重读合并、空设备恢复和删除保护。接入现有应用时，可用 [bucket-sync](tools/bucket-sync/README.md) 管理小型 JSON 存档，也可以只观察已有对象入口的版本。
+
 ## 试用限时测试授权
 
 Linux 下运行 `node tools/test-grant/cli.mjs demo --minutes 5 --batches 2`，用另一个终端按[离线演示](tools/test-grant/README.md#五分钟离线演示)触发两批内存测试。支持按应用固定测试范围、串行执行、到期停止和注销回读。
@@ -37,6 +41,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 | 要做的事 | 建议入口 |
 |---|---|
 | 判断哪些数据只存本机、哪些随账号同步、哪些能给别人看 | [存储与同步教程](recipes/zone-data-sync.md) · [WebSDK 写法](skills/buckyos-zone-storage/references/buckets.md) · [数据清单和验收表](templates/storage.md) |
+| 给个人存档接入条件写、KEvent 补读和删除保护 | [用户桶同步工具](tools/bucket-sync/README.md) · [离线示例](tools/bucket-sync/examples/demo.mjs) · [浏览器复测](tools/bucket-sync/README.md#浏览器复测) |
 | 选择静态网页或脚本应用，设计用户数据与跨区权限 | [邀请好友批注文档](recipes/data-and-invitations.md) |
 | 选择 AICC、xLLM 或 Jarvis，验证模型、工具和会话 | [设计一轮 AI 对照](recipes/ai-testing.md) |
 | 分批执行受限的后台测试 | [通用限时授权工具](tools/test-grant/README.md) · [五子棋的授权、执行和注销流程](apps/gomoku/tools.md#限时自动化怎么用) · [Binder 文档读写、冲突和清理](tools/test-grant/binder.md) · [崩溃恢复](tools/test-grant/binder-recovery.md) |
@@ -51,7 +56,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 | [月亮面包房 0.35.0 至 0.36.3](apps/moon-bakery/README.md) | 旧档认领、分组同步、保留冲突副本、跨规则回放 | 成绩有 OOD 记录，作品和新规则的合并通过双浏览器模拟验证 |
 | [月光消消乐 0.5.1](apps/moon-match/README.md) | 双端棋盘分支、单题授权、访客与旧设备重连 | 源码走读、27 项离线测试与远端缺失模拟 |
 | [松间五子棋 0.11.0](apps/gomoku/README.md) | AppService、SQLite、资源邀请、通知、AI 对战、DID Object 和[八个辅助脚本](apps/gomoku/tools.md) | 包含多版 OOD 实验。对象读取成功与指定动作失败分别记录 |
-| [Binder 0.1.14 至 0.1.16](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复与离线更新 | 0.1.14 验证[重新授权清理](tools/test-grant/binder-recovery.md#在真实-ood-验证重新授权)，0.1.15 验证[同桶提交](tools/test-grant/binder.md#单页样例的两种提交方式)，0.1.16 核对[升级和另一台设备读取](apps/binder/README.md#离线更新与另一台设备读取)。双设备并发写入待验证 |
+| [Binder 0.1.14 至 0.2.0](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复与离线更新 | 0.1.14 验证[重新授权清理](tools/test-grant/binder-recovery.md#在真实-ood-验证重新授权)，0.1.15 验证[同桶提交](tools/test-grant/binder.md#单页样例的两种提交方式)，0.1.16 核对[升级和另一台设备读取](apps/binder/README.md#离线更新与另一台设备读取)。0.2.0 已验证[用户桶观察和断流补读](apps/binder/README.md#binder-用户桶观察实测)，实际双设备页面待验证 |
 
 案例中的原项目命令要到各应用仓库执行。这里只保留可独立使用的工具、合成样本和可复查的资料。应用特定的部署脚本仍由原项目维护。查平台接口时参考 [BuckyOS 开发者文档](https://github.com/buckyos/buckyos/blob/8917dc1bd8f426b03161ef34a3e406ca7f47e992/sdk/zh_CN/README.md)并与目标 SDK 版本核对。
 
@@ -66,9 +71,11 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 如果能使用 buckyos-zone-storage 手册，先按它核对 AppDoc、身份和用户桶。
 ```
 
-按任务读取 [应用集成 SKILL](skills/buckyos-app-integration/SKILL.md)、[存档与共享 SKILL](skills/buckyos-zone-storage/SKILL.md)、[限时测试 SKILL](skills/buckyos-test-grant/SKILL.md)、[离线更新 SKILL](skills/buckyos-offline-update/SKILL.md) 或 [PIKG 交付 SKILL](skills/buckyos-pikg-delivery/SKILL.md)。也可把相应的完整技能目录复制到助手的技能目录，保留所有子目录。命令需要单独定位 Cookbook 的工具目录。本仓库不会自动安装手册或改变任何 Agent 的默认会话。
+按任务读取 [应用集成 SKILL](skills/buckyos-app-integration/SKILL.md)、[存档与共享 SKILL](skills/buckyos-zone-storage/SKILL.md)、[用户桶同步 SKILL](skills/buckyos-bucket-sync/SKILL.md)、[限时测试 SKILL](skills/buckyos-test-grant/SKILL.md)、[离线更新 SKILL](skills/buckyos-offline-update/SKILL.md) 或 [PIKG 交付 SKILL](skills/buckyos-pikg-delivery/SKILL.md)。也可把相应的完整技能目录复制到助手的技能目录，保留所有子目录。命令需要单独定位 Cookbook 的工具目录。本仓库不会自动安装手册或改变任何 Agent 的默认会话。
 
 > 使用 $buckyos-zone-storage，检查本项目所有持久数据的读写路径。先列出设备私有、账号同步和授权共享的数据，在 STORAGE.md 给出存储决策。用两台设备、另一账号和一个模拟桶验证并发、断网、清档与迁移。先不部署。
+
+> 使用 $buckyos-bucket-sync，给已有用户桶接入双端同步。先核对字段合并和删除规则，保留原有提交协议，离线验证断流、换号和恢复竞争。
 
 > 使用 $buckyos-app-integration，在当前应用中定位授权、保存和测试入口。模拟受邀人只能批注一份文档，验证跨文档拒绝和撤销。先不部署、不发消息、不调用模型。
 
