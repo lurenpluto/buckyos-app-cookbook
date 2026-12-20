@@ -48,7 +48,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 
 | 应用与版本 | 可复用的实践 | 验证边界 |
 |---|---|---|
-| [月亮面包房 0.35.0 和 0.36.0 实验](apps/moon-bakery/README.md) | 旧档认领、分组同步、保留冲突副本和删除标记 | 成绩有 OOD 记录，作品在隔离环境验证 |
+| [月亮面包房 0.35.0 至 0.36.3](apps/moon-bakery/README.md) | 旧档认领、分组同步、保留冲突副本、跨规则回放 | 成绩有 OOD 记录，作品和新规则的合并通过双浏览器模拟验证 |
 | [月光消消乐 0.5.1](apps/moon-match/README.md) | 双端棋盘分支、单题授权、访客与旧设备重连 | 源码走读、27 项离线测试与远端缺失模拟 |
 | [松间五子棋 0.11.0](apps/gomoku/README.md) | AppService、SQLite、资源邀请、通知、AI 对战、DID Object 和[八个辅助脚本](apps/gomoku/tools.md) | 包含多版 OOD 实验。对象读取成功与指定动作失败分别记录 |
 | [Binder 0.1.14 至 0.1.16](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复与离线更新 | 0.1.14 验证[重新授权清理](tools/test-grant/binder-recovery.md#在真实-ood-验证重新授权)，0.1.15 验证[同桶提交](tools/test-grant/binder.md#单页样例的两种提交方式)，0.1.16 核对[升级和另一台设备读取](apps/binder/README.md#离线更新与另一台设备读取)。双设备并发写入待验证 |
