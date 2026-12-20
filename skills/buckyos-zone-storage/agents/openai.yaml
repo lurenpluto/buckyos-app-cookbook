@@ -1,0 +1,4 @@
+interface:
+  display_name: "BuckyOS 应用存档与共享"
+  short_description: "为 BuckyOS 应用设计个人桶同步、设备缓存、授权共享与冲突恢复"
+  default_prompt: "使用 $buckyos-zone-storage 盘点应用数据归属，设计跨设备同步和最小授权，并用离线样例验证冲突与账号隔离。"

@@ -1,6 +1,6 @@
 # 静态应用的离线更新
 
-[返回工具清单](../README.md) · [Binder 0.1.16 的实机记录](../../apps/binder/README.md#离线更新与另一台设备读取) · [开发 SKILL](../../skills/buckyos-offline-update/SKILL.md)
+[返回工具清单](../README.md) · [Binder 0.1.16 的实机记录](../../apps/binder/README.md#离线更新与另一台设备读取) · [开发 SKILL](../../skills/buckyos-offline-update/SKILL.md) · [业务存档与换机同步](../../recipes/zone-data-sync.md)
 
 适合把静态入口和资源部署在同一 HTTPS 目录的应用。构建时按成品字节生成 `sw.js`。页面提示有更新，用户可以推迟，或在保存成功后切换。适用于无框架页面，也可在 React 等框架的生命周期中注册。只处理静态版本，业务数据、登录、跨设备同步和迁移仍由应用管理。
 

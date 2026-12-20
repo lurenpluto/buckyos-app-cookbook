@@ -2,6 +2,8 @@
 
 [返回 Cookbook](../README.md) · [Binder 的文档存储](../apps/binder/README.md) · [五子棋的邀请实现](../apps/gomoku/README.md)
 
+若需求是同账号换机接续，或同一 Zone 内分享一个副本，先读[存储与同步教程](zone-data-sync.md)。下文讨论跨 Zone 的受邀写入。
+
 这是跨应用设计练习。Binder 提供文档和冲突恢复的案例，五子棋提供跨区邀请和权威服务的案例。两者都没有交付本文描述的批注功能。
 
 ## 先定谁能写入
