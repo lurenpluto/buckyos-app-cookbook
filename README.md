@@ -22,6 +22,8 @@ node --test
 
 运行 `npm run bucket-sync`，观察并发首写、重读合并、空设备恢复和删除保护。接入现有应用时，可用 [bucket-sync](tools/bucket-sync/README.md) 管理小型 JSON 存档，也可以只观察已有对象入口的版本。
 
+游戏里，星级可以逐关取高，当前战局需要交接，同一张地图还能有多个独立存档。读[游戏多端存档选型](recipes/game-saves.md)，运行 `node --test tests/bucket-sync-game.test.mjs`，看看平板接管后电脑迟到的结算为什么会被拒绝。
+
 ## 试用限时测试授权
 
 Linux 下运行 `node tools/test-grant/cli.mjs demo --minutes 5 --batches 2`，用另一个终端按[离线演示](tools/test-grant/README.md#五分钟离线演示)触发两批内存测试。支持按应用固定测试范围、串行执行、到期停止和注销回读。
@@ -41,6 +43,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 | 要做的事 | 建议入口 |
 |---|---|
 | 判断哪些数据只存本机、哪些随账号同步、哪些能给别人看 | [存储与同步教程](recipes/zone-data-sync.md) · [WebSDK 写法](skills/buckyos-zone-storage/references/buckets.md) · [数据清单和验收表](templates/storage.md) |
+| 给游戏选择账号单例、成绩合并或多存档，处理跨端接管 | [选型与交接流程](recipes/game-saves.md) · [月亮面包房的旧档迁移与选波重开](apps/moon-bakery/README.md#导入旧档和选波重开) · [离线演练](tests/bucket-sync-game.test.mjs) |
 | 给个人存档接入条件写、KEvent 补读和删除保护 | [用户桶同步工具](tools/bucket-sync/README.md) · [Binder 实测工具](tools/bucket-sync/binder.md) · [离线示例](tools/bucket-sync/examples/demo.mjs) · [浏览器复测](tools/bucket-sync/README.md#浏览器复测) |
 | 选择静态网页或脚本应用，设计用户数据与跨区权限 | [邀请好友批注文档](recipes/data-and-invitations.md) |
 | 选择 AICC、xLLM 或 Jarvis，验证模型、工具和会话 | [设计一轮 AI 对照](recipes/ai-testing.md) |
@@ -53,7 +56,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 
 | 应用与版本 | 可复用的实践 | 验证边界 |
 |---|---|---|
-| [月亮面包房 0.35.0 至 0.36.3](apps/moon-bakery/README.md) | 旧档认领、分组同步、保留冲突副本、跨规则回放 | 成绩有 OOD 记录，作品和新规则的合并通过双浏览器模拟验证 |
+| [月亮面包房 0.35.0 至 0.36.3、0.51.5](apps/moon-bakery/README.md) | 成绩合并、作品分支、旅程单战场、无尽多分店、跨端接管和选波重开 | 早期成绩有 OOD 记录。0.51.5 复核 57 项离线测试，另有模拟桶和浏览器实验 |
 | [月光消消乐 0.5.1](apps/moon-match/README.md) | 双端棋盘分支、单题授权、访客与旧设备重连 | 源码走读、27 项离线测试与远端缺失模拟 |
 | [松间五子棋 0.11.0](apps/gomoku/README.md) | AppService、SQLite、资源邀请、通知、AI 对战、DID Object 和[八个辅助脚本](apps/gomoku/tools.md) | 包含多版 OOD 实验。对象读取成功与指定动作失败分别记录 |
 | [Binder 0.1.14 至 0.2.2](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复与离线更新 | 0.1.14 验证[重新授权清理](tools/test-grant/binder-recovery.md#在真实-ood-验证重新授权)，0.1.15 验证[同桶提交](tools/test-grant/binder.md#单页样例的两种提交方式)，0.1.16 核对[升级和另一台设备读取](apps/binder/README.md#离线更新与另一台设备读取)。0.2.0 已验证[用户桶观察和断流补读](apps/binder/README.md#binder-用户桶观察实测)。0.2.1 [多窗口漏读与 0.2.2 接管验证](apps/binder/README.md#多窗口漏读与接管)区分双机现场和浏览器隔离测试 |

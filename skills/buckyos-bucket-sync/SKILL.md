@@ -13,7 +13,8 @@ description: 接入或排查 BuckyOS 同账号用户桶的 bucket-sync、KEvent 
 
 - 小型独立 JSON 记录用 `{ key, maxBytes, validate, merge }`。验证格式、字段范围和业务归属。同步纯函数 `merge({ base, local, remote })` 只在有草稿且远端内容不同的情况下执行，首次并发基准可能为空。只增成绩逐项取高。允许删除的文档要有删除标记，冲突返回 `null` 并保留两份供选择。
 - 文档对象图、附件或已有批次提交用 `{ key, observeOnly: true }` 观察固定可读入口。仅当 `status === "observed"` 才把版本与已应用基准比较。交给原加载器复核依赖和完整内容。保留原有数据库、批次与回执。只读组件仅放观察记录，`autoSave: false` 仍允许手动提交。
-- 无归属的历史存档先展示目标和内容摘要，经用户认领后才 `view.save(doc, { imported: true })`。保留原件和迁移标记。
+- 游戏里需独占的战局由应用同时条件提交写权和状态。单例按账号与玩法确定，多存档按局 ID 分开。版本冲突后先重读持有标识、代次与修改基准，旧持有者停写。不要用通用 JSON 合并器重放战局。可用观察模式提示变更。若有 Cookbook，运行 `node --test tests/bucket-sync-game.test.mjs` 检查交接和旧端拒写。
+- 无归属的历史存档先展示目标和内容摘要。使用 JSON 模式时经用户认领后才 `view.save(doc, { imported: true })`。保留原件和迁移标记。
 
 ## 选择版本探测
 
