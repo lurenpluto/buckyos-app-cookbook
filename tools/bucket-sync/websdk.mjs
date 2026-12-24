@@ -120,17 +120,21 @@ async function metadata(session, key, probe, stats) {
   return headerVersion(response)
 }
 
-export async function readObject(session, key, { limit, known, observeOnly, probe, minimum }, stats) {
+export async function readObject(session, key, { limit, known, observeOnly, probe, minimum, onVersion }, stats) {
   const { client, bucketId } = session
   let floor = known ?? minimum
+  function observe(version) {
+    check(version >= (floor ?? 0), "rollback")
+    floor = version
+    onVersion?.(version)
+  }
   try {
     const probing = observeOnly || !!known
     const hint = probing ? await metadata(session, key, probe, stats) : null
     if (hint !== null) {
       if (observeOnly) return { version: hint }
-      check(hint >= known, "rollback")
+      observe(hint)
       if (hint === known) return { version: hint, unchanged: true }
-      floor = hint
     }
     const range = probing && hint === null
     stats.reads++
@@ -141,14 +145,14 @@ export async function readObject(session, key, { limit, known, observeOnly, prob
       check(range && [200, 206].includes(response?.status), "invalid")
       const version = headerVersion(response)
       if (observeOnly) return { version }
-      check(version >= known, "rollback")
+      observe(version)
       if (version === known) return { version, unchanged: true }
-      return readObject(session, key, { limit, minimum: version }, stats)
+      return readObject(session, key, { limit, minimum: version, onVersion }, stats)
     }
     let version
     try {
       version = headerVersion(response)
-      check(version >= (floor ?? 0), "rollback")
+      observe(version)
     } catch (error) {
       await response.body?.cancel()
       throw error

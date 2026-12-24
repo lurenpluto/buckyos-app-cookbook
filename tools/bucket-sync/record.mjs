@@ -83,11 +83,11 @@ export function record(spec, env) {
     }
   }
 
-  function change(expect, next) {
+  function update(transform) {
     check(locks?.request, "locks")
     return locks.request(name, () => {
       const latest = load()
-      check(equal(latest, expect), "changed")
+      const next = transform(latest)
       if (!equal(latest, next)) {
         try {
           const target = storage ?? globalThis.localStorage
@@ -97,6 +97,13 @@ export function record(spec, env) {
         }
       }
       row = next
+    })
+  }
+
+  function change(expect, next) {
+    return update(latest => {
+      check(equal(latest, expect), "changed")
+      return next
     })
   }
 
@@ -135,26 +142,41 @@ export function record(spec, env) {
     }
   }
 
+  async function read(session, before, restore) {
+    const known = spec.probe && !before.draft && !restore && before.floor === before.version
+      ? before.version : null
+    let observed = 0
+    try {
+      const remote = await readObject(session, key, {
+        limit: maxBytes, known, probe: spec.probe, minimum: before.floor,
+        onVersion: version => { observed = version },
+      }, stats)
+      current()
+      if (restore) check(!remote, "changed")
+      if (!remote && !restore) check(before.floor === null, "missing")
+      if (remote && !remote.unchanged) {
+        encode(remote.doc)
+        if (before.version === remote.version) check(equal(before.base, remote.doc), "invalid")
+      }
+      return remote
+    } catch (error) {
+      if (observed > (before.floor ?? 0) && failure(error) !== "denied") {
+        await env.verify()
+        await update(latest => observed > (latest.floor ?? 0) ? { ...latest, floor: observed } : latest)
+      }
+      throw error
+    }
+  }
+
   async function reconcile(session, restore, writable) {
     for (let round = 0; round < 4; round++) {
       row = load()
       const before = row
       if (restore) check(status === "missing" && equal(restore, before), "changed")
-      const known = spec.probe && !before.draft && !restore && before.floor === before.version
-        ? before.version : null
-      const remote = await readObject(session, key, { limit: maxBytes, known, probe: spec.probe }, stats)
-      current()
-      if (restore) check(!remote, "changed")
+      const remote = await read(session, before, restore)
       if (remote?.unchanged) {
         await change(before, before)
         return "synced"
-      }
-      if (remote) {
-        check(remote.version >= (before.floor ?? 0), "rollback")
-        encode(remote.doc)
-        if (before.version === remote.version) check(equal(before.base, remote.doc), "invalid")
-      } else if (!restore) {
-        check(before.floor === null, "missing")
       }
       const version = remote?.version ?? null
       const draft = before.draft ?? (restore ? before.base : null)

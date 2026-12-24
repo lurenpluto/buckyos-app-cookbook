@@ -19,6 +19,7 @@ description: 接入或排查 BuckyOS 同账号用户桶的 bucket-sync、KEvent 
 ## 选择版本探测
 
 - 观察记录默认优先 HTTP HEAD。JSON 记录可设 `probe: true`，只在有干净基准时探测。未确认的修改仍要与完整读取合并。变化时采用完整响应的版本，完整响应低于探测版本要暂停。
+- JSON 的已见版本下限和已校验正文版本分开保存。复测探测 v7、正文 v6 后重启仍拒绝 v6；再测首写草稿遇到未知格式、远端删除后重启只报 `missing`，确认恢复前零写入。下限只取自同账号的有效探测结果或响应版本，不能从事件中取得。
 - 需要分辨传输路径时指定 `probe: "head"`、`"range"` 或 `"rpc"`。默认方式在缺少 HEAD 适配器或明确不支持时可回退到 Range。单字节请求有时返回 200 和整份内容，按状态和实际字节核对。RPC 检查 `binding.bucket_id`、`key`、`is_current`、删除标记和 `version`。
 - HEAD 404 无法说明缺失原因。再用 SDK GET 确认 `no_such_key`。权限拒绝、网络错误和版本头无效都不能当作首次建档。用 `httpHeads`、`ranges`、`rpcHeads` 和 `fallbacks` 解释请求数。
 

@@ -12,9 +12,9 @@ const header = (value, status = 200) => new Response(null, {
 })
 const observe = { key, observeOnly: true }
 
-async function setup(t, spec, headObject, remote = zone()) {
+async function setup(t, spec, headObject, remote = zone(), local = device()) {
   const connect = async config => ({ ...await remote.connect(config), headObject })
-  const sync = createBucketSync({ appId, bucketName, connect, records: [spec], ...device(), autoSave: false })
+  const sync = createBucketSync({ appId, bucketName, connect, records: [spec], ...local, autoSave: false })
   t.after(() => sync.stop())
   await sync.start()
   return sync
@@ -93,20 +93,67 @@ test("仅 HEAD 不受支持时自动改用 Range，显式 head 保留失败，�
   }
 })
 
-test("探测和完整读取之间出现回退，不覆盖缓存，不触发恢复", async t => {
-  for (const probe of ["head", "range", "rpc"]) {
-    const server = zone()
-    server.objects.set(bucketId + "/" + key, { version: 5, doc })
-    server.client.head = async () => ({ binding: { bucket_id: bucketId, key, is_current: true, version: 7 } })
-    const sync = await setup(t, { ...stars, probe }, () => header(7), server)
-    server.client.fetchObject = async (_, k, opts) => opts?.range ? header(7, 206) :
-      Response.json({ ...doc, grove: 3 }, { headers: { "x-bucky-version": "6" } })
+for (const probe of ["head", "range", "rpc"]) {
+  test(probe + " 探测后完整读取回退，重启仍保护基准，追平后恢复同步", async context => {
+    const server = zone(), local = device(), slot = bucketId + "/" + key
+    server.objects.set(slot, { version: 5, doc })
+    let hint = 7
+    server.client.head = async () => ({ binding: { bucket_id: bucketId, key, is_current: true, version: hint } })
+    const fetch = server.client.fetchObject
+    server.client.fetchObject = (id, name, options) => options?.range ? header(hint, 206) : fetch(id, name, options)
+    const open = () => setup(context, { ...stars, probe }, () => header(hint), server, local)
+    const sync = await open()
+    server.objects.set(slot, { version: 6, doc: { ...doc, grove: 3 } })
     await sync.refresh()
     assert.equal(sync.view(key).status, "rollback")
     assert.equal(sync.view(key).restore, undefined)
     assert.equal(sync.view(key).version, 5)
     assert.deepEqual(sync.view(key).value, doc)
+    sync.stop()
+
+    hint = 6
+    const again = await open()
+    assert.equal(again.view(key).status, "rollback")
+    assert.equal(again.view(key).version, 5)
+    assert.deepEqual(again.view(key).value, doc)
+    hint = 7
+    const updated = { ...doc, harbor: 3 }
+    server.objects.set(slot, { version: 7, doc: updated })
+    await again.refresh()
+    assert.equal(again.view(key).status, "synced")
+    assert.equal(again.view(key).version, 7)
+    assert.deepEqual(again.view(key).value, updated)
+    assert.equal(again.diagnostics().attempts, 0)
+  })
+}
+
+test("补读正文损坏，保留更高的响应版本和另一窗口刚保存的草稿", async context => {
+  const server = zone(), local = device(), slot = bucketId + "/" + key
+  server.objects.set(slot, { version: 5, doc })
+  const open = () => setup(context, { ...stars, probe: "head" }, () => header(7), server, local)
+  const sync = await open()
+  const peer = await setup(context, stars, undefined, server, local)
+  const draft = { ...doc, grove: 3 }
+  const fetch = server.client.fetchObject
+  server.client.fetchObject = async () => {
+    await peer.view(key).save(draft)
+    return new Response("{", { headers: { "x-bucky-version": "8" } })
   }
+  await sync.refresh()
+  assert.equal(sync.view(key).status, "invalid")
+  sync.stop()
+  peer.stop()
+
+  server.client.fetchObject = fetch
+  server.objects.set(slot, { version: 7, doc })
+  const again = await open()
+  assert.equal(again.view(key).status, "rollback")
+  assert.equal(again.view(key).version, 5)
+  assert.equal(again.view(key).dirty, true)
+  assert.deepEqual(again.view(key).value, draft)
+  await again.refresh()
+  assert.equal(again.view(key).status, "rollback")
+  assert.equal(again.diagnostics().attempts, 0)
 })
 
 test("SDK bucket.head 仅接受同桶、同键、当前有效绑定，不走正文通道", async t => {

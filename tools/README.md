@@ -10,7 +10,7 @@
 | [PIKG 交付](pikg-delivery/README.md) | 本地包与配置，支持身份预检、首装、升级、上架验签、原生链接管理和下载复验 | Node.js 24 和 BuckyOS CLI，在线管理命令使用本机 OOD 与分发版 SDK |
 | [限时测试授权](test-grant/README.md) | 一次授权与固定测试计划，支持只读检查、按批执行、额度预留、截止与注销回执 | Linux、Node.js 24。演示可离线使用，在线需本机 OOD 和分发版 SDK |
 | [静态应用离线更新](offline-update/README.md) | 从明确列出的成品生成并复核 `sw.js`，提供保存后接管的浏览器模块、草稿示例及回环测试 | Node.js 24。浏览器需要安全上下文，回环复测可用应用已有的 Playwright |
-| [用户桶同步](bucket-sync/README.md) | JSON 条件同步、KEvent 补读、删除保护、HEAD 与 RPC 版本探测，提供 [Binder 观察验证](bucket-sync/binder.md) | Node.js 24 可运行合成演示。网页接入使用应用已有的 WebSDK，JSON 模式需 Web Locks |
+| [用户桶同步](bucket-sync/README.md) | JSON 条件同步、KEvent 补读、跨重启的回退与删除保护、HEAD 与 RPC 版本探测，提供 [Binder 观察验证](bucket-sync/binder.md) | Node.js 24 可运行合成演示。网页接入使用应用已有的 WebSDK，JSON 模式需 Web Locks |
 
 只有上表工具随 Cookbook 提供实现。[五子棋脚本](../apps/gomoku/tools.md)和 [Binder 脚本](../apps/binder/README.md)仍在各自仓库，带有应用身份、业务行为和目标环境。尤其注意，有的部署命令无参数就会安装应用。
 

@@ -162,6 +162,29 @@ test("删除跨重启保护，恢复绑定到确认的内容，远端恢复抢�
   assert.deepEqual(server.objects.get(slot).doc, score(0, 2))
 })
 
+test("首写前遇到未知格式，重启后远端已删除，保留草稿直到确认恢复", async context => {
+  const server = zone(), local = device()
+  const sync = await start(context, server, local)
+  await sync.view(key).save(score(2))
+  const { bucketId } = await server.connect(options)
+  await server.client.putBytes(bucketId, key, JSON.stringify({ ...score(3), schema: 2 }), { if_none_match: "*" })
+  await sync.refresh()
+  assert.deepEqual(report(sync), { status: "invalid", version: null, dirty: true })
+  assert.equal(sync.diagnostics().attempts, 0)
+  sync.stop()
+
+  server.objects.delete(slot)
+  const again = await start(context, server, { ...local, autoSave: true })
+  assert.deepEqual(report(again), { status: "missing", version: null, dirty: true })
+  assert.deepEqual(again.view(key).value, score(2))
+  assert.equal(again.diagnostics().attempts, 0)
+  assert.equal(server.objects.has(slot), false)
+  await again.view(key).restore()
+  assert.deepEqual(report(again), { status: "synced", version: 2, dirty: false })
+  assert.equal(puts(server).at(-1).if_none_match, "*")
+  assert.deepEqual(server.objects.get(slot).doc, score(2))
+})
+
 test("旧档认领需要显式恢复，恢复时的 412 不转成覆盖更新", async t => {
   const server = zone()
   const sync = await start(t, server)
@@ -258,12 +281,12 @@ test("身份无效拒绝访问，写前换号和中途停止都不能继续提�
   }
 })
 
-test("响应返回前账号已变化，旧读取不能落盘，旧回执不能清掉待核对修改", async t => {
-  for (const stage of ["read", "write"]) {
+test("响应返回前账号已变化，旧读取和异常版本不能落盘，旧回执不能清掉待核对修改", async t => {
+  for (const stage of ["read", "invalid", "write"]) {
     const server = zone(), local = device()
     const sync = await start(t, server, local)
     if (stage === "write") await sync.view(key).save(score(3))
-    else server.objects.set(slot, { version: 1, doc: score(1) })
+    else server.objects.set(slot, { version: 1, doc: stage === "invalid" ? { schema: 2 } : score(1) })
     const method = stage === "write" ? "putBytes" : "fetchObject"
     const original = server.client[method]
     server.client[method] = async (...args) => {
@@ -275,7 +298,7 @@ test("响应返回前账号已变化，旧读取不能落盘，旧回执不能�
     assert.equal(result.status, "account-changed")
     assert.deepEqual(result.records, [])
     assert.equal(sync.view(key), undefined)
-    if (stage === "read") assert.equal(local.items.size, 0)
+    if (stage !== "write") assert.equal(local.items.size, 0)
     else {
       assert.equal(puts(server).length, 1)
       assert.deepEqual(JSON.parse([...local.items.values()][0]).draft, score(3))
