@@ -43,6 +43,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 | 要做的事 | 建议入口 |
 |---|---|
 | 判断哪些数据只存本机、哪些随账号同步、哪些能给别人看 | [存储与同步教程](recipes/zone-data-sync.md) · [WebSDK 写法](skills/buckyos-zone-storage/references/buckets.md) · [数据清单和验收表](templates/storage.md) |
+| 游戏跟随桌面语言，验证跨语言续玩和选波回放 | [接入方法和平台建议](recipes/game-localization.md) · [月亮面包房的双语实验](apps/moon-bakery/README.md#跨语言续玩) |
 | 给游戏选择账号单例、成绩合并或多存档，处理跨端接管 | [选型与交接流程](recipes/game-saves.md) · [月亮面包房的旧档迁移与选波重开](apps/moon-bakery/README.md#导入旧档和选波重开) · [离线演练](tests/bucket-sync-game.test.mjs) |
 | 给个人存档接入条件写、KEvent 补读和删除保护 | [用户桶同步工具](tools/bucket-sync/README.md) · [Binder 实测工具](tools/bucket-sync/binder.md) · [离线示例](tools/bucket-sync/examples/demo.mjs) · [浏览器复测](tools/bucket-sync/README.md#浏览器复测) |
 | 选择静态网页或脚本应用，设计用户数据与跨区权限 | [邀请好友批注文档](recipes/data-and-invitations.md) |
@@ -56,7 +57,7 @@ node tools/pikg-delivery/cli.mjs check /path/to/app.pikg
 
 | 应用与版本 | 可复用的实践 | 验证边界 |
 |---|---|---|
-| [月亮面包房 0.35.0 至 0.36.3、0.51.5](apps/moon-bakery/README.md) | 成绩合并、作品分支、旅程单战场、无尽多分店、跨端接管和选波重开 | 早期成绩有 OOD 记录。0.51.5 复核 57 项离线测试，另有模拟桶和浏览器实验 |
+| [月亮面包房 0.35.0 至 0.36.3、0.51.5、0.59.1](apps/moon-bakery/README.md) | 成绩合并、作品分支、旅程单战场、无尽多分店、跨端接管、选波重开和跨语言续玩 | 早期成绩有 OOD 记录。0.51.5 复核 57 项离线测试，0.59.1 用模拟桶和浏览器验证双语存档和回放 |
 | [月光消消乐 0.5.1](apps/moon-match/README.md) | 双端棋盘分支、单题授权、访客与旧设备重连 | 源码走读、27 项离线测试与远端缺失模拟 |
 | [松间五子棋 0.11.0](apps/gomoku/README.md) | AppService、SQLite、资源邀请、通知、AI 对战、DID Object 和[八个辅助脚本](apps/gomoku/tools.md) | 包含多版 OOD 实验。对象读取成功与指定动作失败分别记录 |
 | [Binder 0.1.14 至 0.2.2](apps/binder/README.md) | 静态应用、本机草稿、原生对象图、条件写入、冲突恢复与离线更新 | 0.1.14 验证[重新授权清理](tools/test-grant/binder-recovery.md#在真实-ood-验证重新授权)，0.1.15 验证[同桶提交](tools/test-grant/binder.md#单页样例的两种提交方式)，0.1.16 核对[升级和另一台设备读取](apps/binder/README.md#离线更新与另一台设备读取)。0.2.0 已验证[用户桶观察和断流补读](apps/binder/README.md#binder-用户桶观察实测)。0.2.1 [多窗口漏读与 0.2.2 接管验证](apps/binder/README.md#多窗口漏读与接管)区分双机现场和浏览器隔离测试 |
